@@ -5,6 +5,17 @@ on:
     # 14:30 UTC = 20:00 IST (8:00 PM IST) every day
     - cron: "30 14 * * *"
   workflow_dispatch:
+    inputs:
+      seed_offset:
+        description: "Offset added to today's date seed (use distinct values for extra manual runs)"
+        required: false
+        default: "0"
+        type: string
+      tag_suffix:
+        description: "Suffix appended to the release tag (use distinct values for extra manual runs)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -30,10 +41,14 @@ jobs:
 
       - name: Generate today's 30s Reaction-Diffusion Reel
         id: gen
+        env:
+          SEED_OFFSET: ${{ inputs.seed_offset }}
+          TAG_SUFFIX: ${{ inputs.tag_suffix }}
         run: |
           TODAY=$(TZ="Asia/Kolkata" date +"%Y%m%d")
-          TAG="daily-reel-${TODAY}"
-          python daily_generator.py --seed "${TODAY}" --auto --duration 30 --prefix "${TAG}"
+          SEED=$((TODAY + ${SEED_OFFSET:-0}))
+          TAG="daily-reel-${TODAY}${TAG_SUFFIX}"
+          python daily_generator.py --seed "${SEED}" --auto --duration 30 --prefix "${TAG}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "mp4=exports/${TAG}/${TAG}_1080x1920.mp4" >> "$GITHUB_OUTPUT"
           echo "cover=exports/${TAG}/${TAG}_Cover_1080x1920.png" >> "$GITHUB_OUTPUT"
