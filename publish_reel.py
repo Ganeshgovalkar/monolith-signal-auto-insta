@@ -19,11 +19,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-GRAPH_BASE = os.environ.get("META_GRAPH_BASE", "https://graph.facebook.com/v21.0")
+def resolve_graph_base(token):
+    explicit = os.environ.get("META_GRAPH_BASE", "").strip()
+    if explicit:
+        return explicit.rstrip("/")
+    # Instagram Login / Unified Login tokens start with "IG"; Facebook Login / Page tokens start with "EAA"
+    if token.startswith("IG"):
+        return "https://graph.instagram.com/v21.0"
+    return "https://graph.facebook.com/v21.0"
 
 
-def graph_request(endpoint, params=None, method="GET"):
-    url = f"{GRAPH_BASE}/{endpoint.lstrip('/')}"
+def graph_request(endpoint, params=None, method="GET", base_url="https://graph.facebook.com/v21.0"):
+    url = f"{base_url.rstrip('/')}/{endpoint.lstrip('/')}"
     data = None
     if method == "POST":
         encoded = urllib.parse.urlencode(params or {}).encode("utf-8")
@@ -59,6 +66,8 @@ def publish_reel():
             manifest = json.load(f)
             caption = manifest.get("caption", caption)
 
+    graph_base = resolve_graph_base(token)
+    print(f"[publish] Using endpoint {graph_base}")
     print(f"[publish] Creating REELS media container for IG user {ig_user_id}...")
     create_params = {
         "media_type": "REELS",
@@ -70,7 +79,7 @@ def publish_reel():
     if cover_url:
         create_params["cover_url"] = cover_url
 
-    res = graph_request(f"{ig_user_id}/media", create_params, method="POST")
+    res = graph_request(f"{ig_user_id}/media", create_params, method="POST", base_url=graph_base)
     container_id = res.get("id")
     if not container_id:
         raise RuntimeError(f"Failed to create media container: {res}")
@@ -81,6 +90,7 @@ def publish_reel():
             container_id,
             {"fields": "status_code,status", "access_token": token},
             method="GET",
+            base_url=graph_base,
         )
         code = status_res.get("status_code", "")
         print(f"          poll {attempt + 1}/40 -> status_code={code}")
@@ -97,6 +107,7 @@ def publish_reel():
         f"{ig_user_id}/media_publish",
         {"creation_id": container_id, "access_token": token},
         method="POST",
+        base_url=graph_base,
     )
     media_id = pub_res.get("id")
     if not media_id:
@@ -106,6 +117,7 @@ def publish_reel():
         media_id,
         {"fields": "id,permalink,timestamp", "access_token": token},
         method="GET",
+        base_url=graph_base,
     )
     print(f"[publish] LIVE! Media ID: {media_id} | URL: {perm_res.get('permalink')}")
     return perm_res
