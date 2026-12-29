@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monolith Signal — 3D Particle Orb Engine</title>
+<style>
+  /* Faithful CSS-3D port of the 300-particle Sass orb, with deterministic seed
+     and @monolith_signal locked palette. Best in Chrome. */
+  html, body { margin: 0; height: 100%; background: #03030A; overflow: hidden; }
+  body {
+    background: radial-gradient(circle at 50% 50%, #0E153A 0%, #050612 42%, #03030A 100%);
+  }
+  .wrap {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    transform-style: preserve-3d;
+    perspective: 1000px;
+    animation: rotate var(--time) infinite linear;
+  }
+  @keyframes rotate {
+    100% { transform: rotateY(360deg) rotateX(360deg); }
+  }
+  .c {
+    position: absolute;
+    width: var(--particle-size);
+    height: var(--particle-size);
+    margin-left: calc(var(--particle-size) / -2);
+    margin-top: calc(var(--particle-size) / -2);
+    border-radius: 50%;
+    opacity: 0;
+  }
+  .sig {
+    position: absolute;
+    right: 28px;
+    bottom: 24px;
+    font: 500 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.24em;
+    color: rgba(246, 231, 193, 0.34);
+    user-select: none;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap"></div>
+<div class="sig" id="sig"></div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const TOTAL = Math.max(1, Math.min(1200, +(q.get('total') || 300)));
+  const ORB = +(q.get('orb') || 100);            // CSS px; 100 = original Sass
+  const SIZE = +(q.get('size') || 2);            // CSS px; 2 = original Sass
+  const TIME = Math.max(2, +(q.get('time') || 14));
+  const SEED = +(q.get('seed') || 20261229);
+  const SPREAD = +(q.get('spread') || 3.0);      // delay spread in seconds
+  const PALETTE = {
+    electric:  ['#1B8EF2', '#00C9C0', '#FF3E8A', '#FFD426'],
+    turquoise: ['#00C9C0', '#FF6B35', '#4B1D7F', '#F6E7C1'],
+    cobalt:    ['#1B8EF2', '#FF3E8A', '#F6E7C1', '#4B1D7F'],
+    solar:     ['#FFD426', '#00C9C0', '#FF3E8A', '#FF6B35']
+  }[q.get('palette') || 'electric'];
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(SEED);
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const anchors = PALETTE.map(hex);
+
+  // Smooth gradient across the locked style-guide palette (replaces the raw 40deg hue sweep)
+  function paletteColor(u) {
+    const x = Math.min(0.999999, Math.max(0, u)) * (anchors.length - 1);
+    const i = Math.floor(x), f = x - i;
+    const s = f * f * (3 - 2 * f);
+    const a = anchors[i], b = anchors[i + 1];
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * s)},${Math.round(a[1] + (b[1] - a[1]) * s)},${Math.round(a[2] + (b[2] - a[2]) * s)})`;
+  }
+
+  document.documentElement.style.setProperty('--time', TIME + 's');
+  document.documentElement.style.setProperty('--particle-size', SIZE + 'px');
+
+  const wrap = document.getElementById('wrap');
+  const css = [];
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < TOTAL; i++) {
+    const z = (rng() * 360).toFixed(2);
+    const y = (rng() * 360).toFixed(2);
+    const delay = (i / TOTAL * SPREAD).toFixed(3);
+    const color = paletteColor(rng() * 0.999);
+    const d = document.createElement('div');
+    d.className = 'c';
+    d.style.animation = `orbit${i} ${TIME}s linear infinite`;
+    d.style.animationDelay = delay + 's';
+    d.style.backgroundColor = color;
+    d.style.boxShadow = `0 0 ${Math.max(2, SIZE * 1.6).toFixed(1)}px ${color}`;
+    frag.appendChild(d);
+
+    const hold = `rotateZ(-${z}deg) rotateY(${y}deg) translateX(${ORB}px) rotateZ(${z}deg)`;
+    const out  = `rotateZ(-${z}deg) rotateY(${y}deg) translateX(${ORB * 3}px) rotateZ(${z}deg)`;
+    css.push(`@keyframes orbit${i}{0%{opacity:0;transform:rotateZ(0deg)}20%{opacity:1}30%{transform:${hold}}80%{transform:${hold};opacity:1}96%{opacity:1}100%{transform:${out};opacity:0}}`);
+  }
+  wrap.appendChild(frag);
+  const style = document.createElement('style');
+  style.textContent = css.join('\n');
+  document.head.appendChild(style);
+  document.getElementById('sig').textContent = 'MONOLITH SIGNAL · SIGNAL ' + String(SEED % 1000).padStart(3, '0');
+})();
+</script>
+</body>
+</html>
