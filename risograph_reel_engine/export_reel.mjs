@@ -200,7 +200,7 @@ async function main() {
         }, sd);
         let srcTag = 'DNA';
         if (opts.useCfRef) {
-          const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.habitat);
+          const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.seed);
           if (cfContour) {
             await page.evaluate((c) => {
               window.__SCENE__.setCustomContour(c);
@@ -210,7 +210,7 @@ async function main() {
           }
         }
         const png = await page.screenshot({ type: 'png', omitBackground: false });
-        frames.push({ b64: png.toString('base64'), label: `${meta.archetype} · ${meta.musicStyle}` });
+        frames.push({ b64: png.toString('base64'), label: `${meta.archetype} · ${meta.paletteKey} · ${meta.musicStyle}` });
         console.log(`Gallery seed ${sd} [${srcTag}]: ${meta.archetypeName} [${meta.paletteKey}] (${meta.musicStyle})`);
       }
       const galleryOut = path.resolve(process.cwd(), opts.gallery);
@@ -223,7 +223,7 @@ async function main() {
     let contourSource = 'procedural-dna';
 
     if (opts.useCfRef) {
-      const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.habitat);
+      const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.seed);
       if (cfContour) {
         contourSource = 'cloudflare-contour';
         await page.evaluate((c) => window.__SCENE__.setCustomContour(c), cfContour);

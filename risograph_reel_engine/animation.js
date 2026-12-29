@@ -73,13 +73,32 @@
     return inv * inv * inv * p0 + 3 * inv * inv * u * p1 + 3 * inv * u * u * p2 + u * u * u * p3;
   }
 
-  /* ---------- Mutable active creature state ---------- */
+  /* ---------- Mutable active figure state ---------- */
+  function getPalette(key) {
+    const base = CFG.palettes[key] || CFG.palettes[CFG.defaultPalette];
+    return {
+      ...base,
+      // Strict Taking Tiger Mountain aliases for procedural fallback (zero neon confetti!)
+      blobPrimary: base.peach,
+      blobSecondary: base.peachShadow,
+      blobAccent: base.peach,
+      checker: base.peach,
+      scarf: base.peach,
+      scarfAlt: base.peachShadow,
+      fern: base.peach,
+      fernAlt: base.peachShadow,
+      petalA: base.eyeSclera,
+      petalB: base.peach,
+      eyeHighlight: base.faceEyes,
+    };
+  }
+
   let dna = window.buildCreatureDNA(seedInit, { palette: palOverride, music: musicOverride });
-  let P = CFG.palettes[dna.paletteKey] || CFG.palettes[CFG.defaultPalette];
-  let customContour = null; // optional Cloudflare-extracted pure vector Path2D + eye anchors
+  let P = getPalette(dna.paletteKey);
+  let customContour = null; // Cloudflare-traced 3-zone Taking Tiger Mountain pure vector paths
   let rng = makeRng(dna.seed);
 
-  // Pre-cached static risograph paper grain backdrop
+  // Pre-cached static risograph paper grain backdrop (exact edge-to-edge full-bleed)
   const bgCanvas = document.createElement("canvas");
   bgCanvas.width = W;
   bgCanvas.height = H;
@@ -89,7 +108,8 @@
   let skySpecks = [];
   let headBlobs = [];
   let wingBlobs = [];
-  let bodyGridBlobs = [];
+  let coatColBlobs = [];
+  let hatSpeckDots = [];
   let gillStrokes = [];
   let torsoStitches = [];
   let scarfTailStitches = [];
@@ -98,19 +118,16 @@
     const rBg = makeRng(dna.seed + 101);
     bgCtx.fillStyle = P.bg;
     bgCtx.fillRect(0, 0, W, H);
-    for (let i = 0; i < CFG.density.bgGrainCount; i++) {
+    for (let i = 0; i < (CFG.density.bgGrainCount || 12000); i++) {
       const x = rBg() * W;
       const y = rBg() * H;
-      const rad = 0.7 + rBg() * 1.6;
-      const isLight = rBg() > 0.44;
+      const rad = 0.55 + rBg() * 1.45;
+      const isLight = rBg() > 0.42;
       bgCtx.fillStyle = isLight
-        ? `rgba(${P.bgGrainLight}, ${(0.035 + rBg() * 0.085).toFixed(3)})`
-        : `rgba(${P.bgGrainDark}, ${(0.035 + rBg() * 0.085).toFixed(3)})`;
+        ? `rgba(${P.bgGrainLight}, ${(0.03 + rBg() * 0.08).toFixed(3)})`
+        : `rgba(${P.bgGrainDark}, ${(0.03 + rBg() * 0.07).toFixed(3)})`;
       bgCtx.fillRect(x, y, rad, rad);
     }
-    bgCtx.strokeStyle = `rgba(${P.bgGrainDark}, 0.28)`;
-    bgCtx.lineWidth = 4;
-    bgCtx.strokeRect(20, 20, W - 40, H - 40);
   }
 
   function rebuildProceduralTextures() {
@@ -118,7 +135,7 @@
     const bMul = dna.morph.blobSizeMul;
 
     skySpecks = [];
-    for (let i = 0; i < CFG.density.skySpeckCount; i++) {
+    for (let i = 0; i < (CFG.density.skySpeckCount || 80); i++) {
       skySpecks.push({
         x: 34 + rng() * (W - 68),
         y: 34 + rng() * (H - 420),
@@ -132,19 +149,21 @@
       });
     }
 
+    const headCols = CFG.density.headBlobCols || 26;
+    const headRows = CFG.density.headBlobRows || 11;
     headBlobs = [];
-    for (let col = 0; col < CFG.density.headBlobCols; col++) {
-      const cf = (col + 0.5) / CFG.density.headBlobCols;
+    for (let col = 0; col < headCols; col++) {
+      const cf = (col + 0.5) / headCols;
       const baseX = 76 + cf * 928;
       const fan = (cf - 0.5) * 0.36;
-      for (let r = 0; r < CFG.density.headBlobRows; r++) {
+      for (let r = 0; r < headRows; r++) {
         headBlobs.push({
           baseX: baseX + (rng() - 0.5) * 10,
-          yFrac: (r + (col % 2) * 0.5) / CFG.density.headBlobRows,
+          yFrac: (r + (col % 2) * 0.5) / headRows,
           fan,
-          rx: (9.8 + rng() * 6.4) * bMul,
-          ry: (8.0 + rng() * 5.0) * bMul,
-          rot: (rng() - 0.5) * 0.85,
+          rx: (9.2 + rng() * 4.4) * bMul,
+          ry: (7.8 + rng() * 4.0) * bMul,
+          rot: (rng() - 0.5) * 0.75,
           ph: rng() * TAU,
           tier: rng(),
           seed: (col * 41 + r) * 13.7,
@@ -152,18 +171,20 @@
       }
     }
 
+    const wingCols = CFG.density.wingBlobCols || 22;
+    const wingRows = CFG.density.wingBlobRows || 18;
     wingBlobs = [];
-    const halfCols = Math.ceil(CFG.density.wingBlobCols * 0.5);
+    const halfCols = Math.ceil(wingCols * 0.5);
     for (let col = 0; col < halfCols; col++) {
       const cf = (col + 0.3) / halfCols;
       const dist = 54 + cf * 455;
-      for (let r = 0; r < CFG.density.wingBlobRows; r++) {
+      for (let r = 0; r < wingRows; r++) {
         wingBlobs.push({
           dist: dist + (rng() - 0.5) * 10,
-          yFrac: (r + (col % 2) * 0.5) / CFG.density.wingBlobRows,
-          rx: (9.5 + rng() * 7.0) * bMul,
-          ry: (7.5 + rng() * 5.2) * bMul,
-          rot: cf * 0.5 + (rng() - 0.5) * 0.5,
+          yFrac: (r + (col % 2) * 0.5) / wingRows,
+          rx: (9.0 + rng() * 4.2) * bMul,
+          ry: (7.6 + rng() * 3.8) * bMul,
+          rot: cf * 0.4 + (rng() - 0.5) * 0.4,
           ph: rng() * TAU,
           tier: rng(),
           seed: (col * 53 + r) * 19.1,
@@ -171,32 +192,51 @@
       }
     }
 
-    // Dense full-canvas organic blotch grid for asymmetric/profile Cloudflare contours (zero NaN)
-    bodyGridBlobs = [];
-    const gCols = 32;
-    const gRows = 24;
-    for (let col = 0; col < gCols; col++) {
-      const cf = (col + 0.5) / gCols;
-      const bx = 50 + cf * 980;
-      const fan = (cf - 0.5) * 0.22;
-      for (let r = 0; r < gRows; r++) {
-        bodyGridBlobs.push({
-          baseX: bx + (rng() - 0.5) * 12,
-          yFrac: (r + (col % 2) * 0.5) / gRows,
+    // Exact Taking Tiger Mountain draped vertical coat blotch columns (33px col x 30px row)
+    // Flows downward at 42px/s -> 15s * 42 = 630px = 21 * 30px exact seamless loop!
+    coatColBlobs = [];
+    const colStep = CFG.density.coatColStep || 33;
+    const rowStep = CFG.density.coatRowStep || 30;
+    const nCols = Math.ceil((W + 120) / colStep);
+    const nRows = Math.ceil((H + 120) / rowStep);
+    for (let col = 0; col < nCols; col++) {
+      const baseX = -60 + col * colStep;
+      const fan = (col - nCols * 0.5) * 0.055;
+      for (let r = 0; r < nRows; r++) {
+        const y0 = r * rowStep + (col % 2) * (rowStep * 0.5);
+        coatColBlobs.push({
+          baseX: baseX + (rng() - 0.5) * 6,
+          y0,
           fan,
-          rx: (10.5 + rng() * 6.8) * bMul,
-          ry: (8.2 + rng() * 5.4) * bMul,
-          rot: (rng() - 0.5) * 0.9,
+          rx: 8.6 + rng() * 4.0,
+          ry: 7.8 + rng() * 3.8,
+          rot: (rng() - 0.5) * 0.7,
           ph: rng() * TAU,
-          tier: rng(),
-          seed: (col * 67 + r) * 23.3 + 9,
+          warm: rng(),
+          seed: (col * 100 + r) * 13.1,
         });
       }
     }
 
+    // Exact Taking Tiger Mountain inverted speckled hat flecks (clipped into hatPath)
+    hatSpeckDots = [];
+    const hCount = Math.max(420, (CFG.density.hatDotCount || 240) * 2);
+    for (let i = 0; i < hCount; i++) {
+      hatSpeckDots.push({
+        x: rng() * W,
+        y: rng() * (H * 0.65),
+        rx: 2.8 + rng() * 5.2,
+        ry: 2.4 + rng() * 4.4,
+        rot: rng() * Math.PI,
+        ph: rng() * TAU,
+        seed: i * 31.7 + 11,
+      });
+    }
+
+    const gillCount = CFG.density.gillStrokeCount || 64;
     gillStrokes = [];
-    for (let i = 0; i < CFG.density.gillStrokeCount; i++) {
-      const u = i / (CFG.density.gillStrokeCount - 1);
+    for (let i = 0; i < gillCount; i++) {
+      const u = i / (gillCount - 1);
       gillStrokes.push({
         angle: Math.PI * 0.08 + u * Math.PI * 0.84,
         innerR: 108 + (i % 3) * 12,
@@ -207,8 +247,9 @@
       });
     }
 
+    const sCount = CFG.density.stitchCount || 145;
     torsoStitches = [];
-    for (let i = 0; i < CFG.density.stitchCount; i++) {
+    for (let i = 0; i < sCount; i++) {
       torsoStitches.push({
         rx: (rng() - 0.5) * 200,
         ry: rng() * 440,
@@ -384,8 +425,8 @@
 
         for (const perp of [-1, 1]) {
           const ang = tang + perp * 0.92;
-          const bx = px + Math.cos(ang) * leafLen * 0.65 + (hash1(fIdx * 100 + i * 7 + perp + boilStep * 2.7) - 0.5) * CFG.motion.fernBoilAmp;
-          const by = py + Math.sin(ang) * leafLen * 0.65 + (hash1(fIdx * 100 + i * 11 + perp + boilStep * 3.9) - 0.5) * CFG.motion.fernBoilAmp;
+          const bx = px + Math.cos(ang) * leafLen * 0.65 + (hash1(fIdx * 100 + i * 7 + perp + boilStep * 2.7) - 0.5) * (CFG.motion.fernBoilAmp || 2.2);
+          const by = py + Math.sin(ang) * leafLen * 0.65 + (hash1(fIdx * 100 + i * 11 + perp + boilStep * 3.9) - 0.5) * (CFG.motion.fernBoilAmp || 2.2);
           ctx.fillStyle = P.ink;
           drawOrganicBlob(ctx, bx, by, leafLen * 0.66 + 3, leafW + 3, ang, fIdx * 50 + i * 5 + perp);
           ctx.fillStyle = (i + fIdx) % 5 === 0 ? altColor : leafColor;
@@ -848,8 +889,8 @@
       for (const st of scarfTailStitches) {
         const bx = CX + st.side * 66 + st.xOff;
         const by = 860 + st.yOff;
-        const jx = (hash1(st.seed + boilStep * 5.3) - 0.5) * CFG.motion.stitchBoilAmp;
-        const jy = (hash1(st.seed + boilStep * 8.1) - 0.5) * CFG.motion.stitchBoilAmp;
+        const jx = (hash1(st.seed + boilStep * 5.3) - 0.5) * (CFG.motion.scarfBoilAmp || 2.8);
+        const jy = (hash1(st.seed + boilStep * 8.1) - 0.5) * (CFG.motion.scarfBoilAmp || 2.8);
         ctx.moveTo(bx + jx, by + jy);
         ctx.lineTo(bx + jx + Math.cos(st.ang) * st.len, by + jy + Math.sin(st.ang) * st.len);
       }
@@ -902,8 +943,8 @@
       const st = torsoStitches[i];
       const sx = CX + st.rx;
       const sy = topY + (st.ry / 440) * spanY;
-      const jx = (hash1(st.seed + boilStep * 5.9) - 0.5) * CFG.motion.stitchBoilAmp;
-      const jy = (hash1(st.seed + boilStep * 8.3) - 0.5) * CFG.motion.stitchBoilAmp;
+      const jx = (hash1(st.seed + boilStep * 5.9) - 0.5) * (CFG.motion.scarfBoilAmp || 2.8);
+      const jy = (hash1(st.seed + boilStep * 8.3) - 0.5) * (CFG.motion.scarfBoilAmp || 2.8);
       const a = st.ang + Math.sin(loopU * TAU * 2 + st.seed * 0.25) * 0.14;
       ctx.moveTo(sx + jx, sy + jy);
       ctx.lineTo(sx + jx + Math.cos(a) * st.len, sy + jy + Math.sin(a) * st.len);
@@ -1031,7 +1072,7 @@
   function drawFaceEyes(loopU, blinkScale) {
     const e = dna.genes.eyes;
     const sc = dna.morph.eyeScale;
-    const gazeX = Math.sin(loopU * TAU) * CFG.motion.twinEyeDriftPx;
+    const gazeX = Math.sin(loopU * TAU) * (CFG.motion.staffEyeDriftPx || 3.4);
     const gazeY = Math.cos(loopU * TAU * 2) * 1.8;
 
     if (e === "twin_round") {
@@ -1062,7 +1103,7 @@
     const c = dna.genes.crown;
     const cx = CX;
     const cy = 288;
-    const drift = Math.sin(loopU * TAU) * CFG.motion.crownEyeDriftPx;
+    const drift = Math.sin(loopU * TAU) * (CFG.motion.staffEyeDriftPx || 5.5);
 
     // Guaranteed solid stem anchoring every crown flush into the top of the head silhouette
     ctx.fillStyle = P.ink;
@@ -1158,33 +1199,41 @@
   }
 
   /* ================================================================
-     OPTIONAL CLOUDFLARE CONTOUR-ONLY RENDERER (Zero raster pixels!)
+     EXACT TAKING TIGER MOUNTAIN 4-PATTERN RENDERER (Zero raster pixels!)
+     1. Coat blotches flowing downward (80% peach / 20% peachShadow on ink) + shaggy fringe
+     2. Optional warped lower-garment checkerboard (NEVER a floor!)
+     3. Boiling knitted scarf/collar (solid peach + ink hatch boil)
+     4. Inverted speckled hat/crown (solid peach + boiling ink flecks)
      ================================================================ */
-  function drawSlidingCheckerOverlay(clipPath, bounds, loopU, cellSize = 40) {
+  function drawTtmCheckerOverlay(clipPath, bounds, loopU) {
     ctx.save();
     ctx.clip(clipPath, "evenodd");
-    const bx = bounds ? bounds.minX - 60 : 0;
-    const by = bounds ? bounds.minY - 60 : 0;
-    const bw = bounds ? (bounds.maxX - bounds.minX) + 120 : W;
-    const bh = bounds ? (bounds.maxY - bounds.minY) + 120 : H;
+    const bx = bounds ? bounds.minX - 80 : 0;
+    const by = bounds ? bounds.maxY - 420 : 1480;
+    const bw = bounds ? (bounds.maxX - bounds.minX) + 160 : W;
     ctx.fillStyle = P.ink;
-    ctx.fillRect(bx, by, bw, bh);
-    const sx = ((loopU * -2 * cellSize * 2) % (cellSize * 2) + cellSize * 2) % (cellSize * 2);
-    const sy = ((loopU * 3 * cellSize * 2) % (cellSize * 2) + cellSize * 2) % (cellSize * 2);
-    ctx.fillStyle = P.checker;
-    const cols = Math.ceil(bw / cellSize) + 4;
-    const rows = Math.ceil(bh / cellSize) + 4;
-    for (let r = -2; r < rows; r++) {
-      const y0 = by + r * cellSize + sy - cellSize * 2;
-      const skew = Math.sin(loopU * TAU * 2 + r * 0.7) * 5.0;
-      for (let c = -2; c < cols; c++) {
-        if ((r + c) & 1) continue;
-        const x0 = bx + c * cellSize + sx - cellSize * 2 + skew;
+    ctx.fillRect(bx, by - 40, bw, 520);
+
+    const cellW = 74;
+    const cellH = 62;
+    // Exact seamless 15s diagonal down-left slide (-2*cellW X, +6*cellH Y)
+    const offX = ((loopU * -cellW * 2) % (cellW * 2) + cellW * 2) % (cellW * 2);
+    const offY = ((loopU * cellH * 6) % (cellH * 2) + cellH * 2) % (cellH * 2);
+    const cols = Math.ceil(bw / cellW) + 5;
+
+    ctx.fillStyle = P.peach;
+    for (let row = -2; row < 10; row++) {
+      const yBase = by + row * cellH + offY - cellH * 2;
+      const rowSkew = Math.sin(loopU * TAU * 2 + row * 0.9) * (CFG.motion.pantsWaveAmp || 8);
+      for (let col = -2; col < cols; col++) {
+        if ((row + col) % 2 !== 0) continue;
+        const xBase = bx + col * cellW + offX - cellW * 2 + rowSkew - row * 10;
+        const tilt = 6 + Math.sin(col * 1.1 + row) * 3;
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x0 + cellSize - 1.5, y0);
-        ctx.lineTo(x0 + cellSize - 1.5 + cellSize * 0.24, y0 + cellSize - 1.5);
-        ctx.lineTo(x0 + cellSize * 0.24, y0 + cellSize - 1.5);
+        ctx.moveTo(xBase + tilt, yBase);
+        ctx.lineTo(xBase + cellW - 4 + tilt, yBase + 2);
+        ctx.lineTo(xBase + cellW - 6, yBase + cellH - 3);
+        ctx.lineTo(xBase - 2, yBase + cellH - 1);
         ctx.closePath();
         ctx.fill();
       }
@@ -1192,114 +1241,196 @@
     ctx.restore();
   }
 
-  function drawBoilKnitOverlay(clipPath, bounds, loopU, boilStep) {
+  function drawTtmKnitOverlay(clipPath, bounds, loopU, boilStep) {
     ctx.save();
     ctx.clip(clipPath, "evenodd");
     const bx = bounds ? bounds.minX - 20 : 0;
     const by = bounds ? bounds.minY - 20 : 0;
     const bw = bounds ? (bounds.maxX - bounds.minX) + 40 : W;
     const bh = bounds ? (bounds.maxY - bounds.minY) + 40 : H;
-    ctx.fillStyle = (dna.seed & 1) ? P.scarf : P.scarfAlt;
+    ctx.fillStyle = P.peach;
     ctx.fillRect(bx, by, bw, bh);
+
     ctx.strokeStyle = P.ink;
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 2.5;
     ctx.lineCap = "round";
     ctx.beginPath();
-    const stepX = 32;
-    const stepY = 24;
+    const stepX = CFG.density.stitchStepX || 30;
+    const stepY = CFG.density.stitchStepY || 22;
+    const boilAmp = CFG.motion.scarfBoilAmp || 2.8;
     let si = 0;
     for (let y = by; y < by + bh; y += stepY) {
       for (let x = bx; x < bx + bw; x += stepX) {
         si++;
-        const jx = (hash1(si * 7.3 + boilStep * 5.9) - 0.5) * CFG.motion.stitchBoilAmp;
-        const jy = (hash1(si * 11.7 + boilStep * 8.3) - 0.5) * CFG.motion.stitchBoilAmp;
-        const ang = (Math.sin(si * 0.43 + y * 0.01) * 0.65) + Math.sin(loopU * TAU * 2 + si * 0.2) * 0.14;
-        const len = 13 + (si % 4) * 3;
+        const jx = (hash1(si * 6.1 + boilStep * 6.1) - 0.5) * boilAmp;
+        const jy = (hash1(si * 8.9 + boilStep * 8.9) - 0.5) * boilAmp;
+        const a = Math.sin(y * 0.015 + si * 0.37) * 0.72 + Math.sin(loopU * TAU * 2 + si * 0.4) * 0.15;
+        const len = 11 + (si % 4) * 3.5;
         ctx.moveTo(x + jx, y + jy);
-        ctx.lineTo(x + jx + Math.cos(ang) * len, y + jy + Math.sin(ang) * len);
+        ctx.lineTo(x + jx + Math.cos(a) * len, y + jy + Math.sin(a) * len);
       }
     }
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = "round";
+    ctx.stroke(clipPath);
+  }
+
+  function drawTtmHatOverlay(clipPath, loopU, boilStep) {
+    ctx.fillStyle = P.peach;
+    ctx.fill(clipPath, "evenodd");
+    ctx.save();
+    ctx.clip(clipPath, "evenodd");
+    ctx.fillStyle = P.ink;
+    const boilAmp = CFG.motion.hatDotBoilAmp || 2.0;
+    for (let i = 0; i < hatSpeckDots.length; i++) {
+      const d = hatSpeckDots[i];
+      const jx = (hash1(d.seed + boilStep * 3.7) - 0.5) * boilAmp;
+      const jy = (hash1(d.seed + boilStep * 6.3) - 0.5) * boilAmp;
+      const driftY = Math.sin(loopU * TAU + d.ph) * 2.2;
+      drawOrganicBlob(ctx, d.x + jx, d.y + jy + driftY, d.rx, d.ry, d.rot, d.seed);
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.74;
+    ctx.stroke(clipPath);
+    ctx.restore();
+  }
+
+  function drawTtmAlmondEye(ex, ey, w, h, blinkScale, driftX, driftY) {
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.scale(1, blinkScale);
+    ctx.translate(-ex, -ey);
+    drawAlmond(ex, ey, w, h);
+    ctx.fillStyle = P.eyeSclera;
+    ctx.fill();
+    ctx.save();
+    drawAlmond(ex, ey, w, h);
+    ctx.clip();
+    const ir = h * 0.55;
+    ctx.fillStyle = P.eyeIris;
+    ctx.beginPath();
+    ctx.arc(ex + driftX, ey + driftY, ir, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = P.ink;
+    drawOrganicBlob(ctx, ex + driftX, ey + driftY, ir * 0.76, ir * 0.73, 0.2, 512);
+    ctx.restore();
+    drawAlmond(ex, ey, w, h);
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 5;
     ctx.stroke();
     ctx.restore();
   }
 
   function drawCustomContourCreature(loopU, boilStep, blinkScale) {
-    const bounds = customContour.bounds || { minX: 120, maxX: 960, minY: 180, maxY: 1620 };
-    const spanY = Math.max(420, bounds.maxY - bounds.minY);
+    const bounds = customContour.bounds || { minX: 40, maxX: 1040, minY: 40, maxY: 1920 };
     const bodyP2d = new Path2D(customContour.svgPath);
 
-    // 1. Solid Midnight Indigo base + full-grid flowing risograph blotches (evenodd keeps holes!)
+    // 1. Solid ink cloak/body/staff + downward-flowing tonal blotches (80% peach / 20% peachShadow)
     ctx.fillStyle = P.ink;
     ctx.fill(bodyP2d, "evenodd");
     ctx.save();
     ctx.clip(bodyP2d, "evenodd");
-    const dir = dna.morph.flowDir;
-    const cycles = dna.morph.flowCycles;
-    const step = 1 / cycles;
-    for (let i = 0; i < bodyGridBlobs.length; i++) {
-      const b = bodyGridBlobs[i];
-      const u = (b.yFrac + loopU * cycles * step) % 1;
-      const y = bounds.minY + u * spanY;
-      const wave = Math.sin(loopU * TAU * 2 + y * 0.011 + b.ph) * CFG.motion.coatWaveAmpX;
-      const boilX = (hash1(b.seed + boilStep * 7.1) - 0.5) * 2.2;
-      const boilY = (hash1(b.seed + boilStep * 11.3) - 0.5) * 2.2;
-      const pulse = 1 + 0.1 * Math.sin(loopU * TAU * 3 + b.ph);
-      const diagShift = dir === "diagonal" ? (u - 0.5) * 58 : 0;
-      const x = b.baseX + (u - 0.3) * 120 * b.fan + diagShift + wave + boilX;
-      ctx.fillStyle = b.tier > 0.72 ? P.blobSecondary : b.tier > 0.16 ? P.blobPrimary : P.blobAccent;
-      drawOrganicBlob(ctx, x, y + boilY, b.rx * pulse, b.ry * pulse, b.rot, b.seed);
+    const spanY = H + 120;
+    const flowY = loopU * LOOP * (CFG.motion.coatFlowSpeedY || 42); // exact 630px = 21 * 30px
+    for (let i = 0; i < coatColBlobs.length; i++) {
+      const d = coatColBlobs[i];
+      const yWrap = (d.y0 + flowY) % spanY;
+      const y = -60 + yWrap;
+      const drapeX = d.baseX + (yWrap / spanY) * 90 * d.fan;
+      const waveX = Math.sin(loopU * TAU * 2 + y * (CFG.motion.coatWaveFreq || 0.011) + d.ph) * (CFG.motion.coatWaveAmpX || 5.5);
+      const boilX = (hash1(d.seed + boilStep * 7.1) - 0.5) * 2.2;
+      const boilY = (hash1(d.seed + boilStep * 11.3) - 0.5) * 2.2;
+      const pulse = 1 + 0.1 * Math.sin(loopU * TAU * 3 + d.ph);
+      ctx.fillStyle = d.warm > 0.8 ? P.peachShadow : P.peach;
+      drawOrganicBlob(ctx, drapeX + waveX + boilX, y + boilY, d.rx * pulse, d.ry * pulse, d.rot, d.seed);
     }
     ctx.restore();
 
-    // 2. Secondary Taking Tiger Mountain texture zone (crimson-traced accent OR curved mid-body sash)
-    const useChecker = (dna.seed % 2) === 0;
-    if (customContour.accentPath && customContour.accentPath.length > 10) {
-      const accP2d = new Path2D(customContour.accentPath);
-      if (useChecker) drawSlidingCheckerOverlay(accP2d, bounds, loopU, 36);
-      else drawBoilKnitOverlay(accP2d, bounds, loopU, boilStep);
+    // Shaggy hand-inked fringe strokes around dark cloak perimeter
+    const fringe = customContour.fringeEdges || [];
+    if (fringe.length > 0) {
       ctx.strokeStyle = P.ink;
-      ctx.lineWidth = 5;
-      ctx.lineJoin = "round";
-      ctx.stroke(accP2d);
-    } else {
-      const sy0 = bounds.minY + spanY * 0.44;
-      const sy1 = bounds.minY + spanY * 0.62;
-      const sash = new Path2D(
-        `M ${bounds.minX - 40},${sy0 + 28} Q ${CX},${sy0 - 34} ${bounds.maxX + 40},${sy0 - 18} ` +
-        `L ${bounds.maxX + 40},${sy1 - 24} Q ${CX},${sy1 + 36} ${bounds.minX - 40},${sy1 + 14} Z`
-      );
+      ctx.lineCap = "round";
+      for (let i = 0; i < fringe.length; i++) {
+        const f = fringe[i];
+        const len = 10 + (i % 4) * 3.5;
+        const sway = Math.sin(loopU * TAU * 2 + i * 0.7) * 2.0;
+        ctx.lineWidth = 2.8 + (i % 3) * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(f.x - f.nx * 2, f.y - f.ny * 2);
+        ctx.lineTo(f.x + f.nx * len + sway, f.y + f.ny * len);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Optional warped lower-garment/trousers checkerboard INSIDE figure ONLY (never a floor!)
+    if (customContour.checkerPath && customContour.checkerPath.length > 10) {
+      const chkP2d = new Path2D(customContour.checkerPath);
+      drawTtmCheckerOverlay(chkP2d, bounds, loopU);
+    }
+
+    // 3. Boiling knitted scarf/collar/gloves OR fallback curved scarf sash if model emitted no red/yellow
+    const hasKnit = customContour.knitPath && customContour.knitPath.length > 10;
+    const hasHat = customContour.hatPath && customContour.hatPath.length > 10;
+    if (hasKnit) {
+      drawTtmKnitOverlay(new Path2D(customContour.knitPath), bounds, loopU, boilStep);
+    } else if (!hasHat) {
+      const sy = bounds.minY + (bounds.maxY - bounds.minY) * 0.34;
+      const sash = new Path2D(`M ${bounds.minX - 20},${sy - 28} Q ${CX},${sy + 68} ${bounds.maxX + 20},${sy - 28} L ${bounds.maxX + 20},${sy + 72} Q ${CX},${sy + 148} ${bounds.minX - 20},${sy + 72} Z`);
       ctx.save();
       ctx.clip(bodyP2d, "evenodd");
-      if (useChecker) drawSlidingCheckerOverlay(sash, bounds, loopU, 38);
-      else drawBoilKnitOverlay(sash, bounds, loopU, boilStep);
-      ctx.strokeStyle = P.ink;
-      ctx.lineWidth = 5;
-      ctx.stroke(sash);
+      drawTtmKnitOverlay(sash, bounds, loopU, boilStep);
       ctx.restore();
     }
 
-    // 3. Re-stroke outer & hole silhouette contours crisply in Midnight Indigo
-    ctx.strokeStyle = P.ink;
-    ctx.lineWidth = 7;
-    ctx.lineJoin = "round";
-    ctx.stroke(bodyP2d);
-
-    // 4. Crisp Midnight Indigo eye-socket void + synchronized blinking eyes
-    const eyes = customContour.eyes && customContour.eyes.length > 0
-      ? customContour.eyes
-      : [{ x: 484, y: bounds.minY + spanY * 0.22 }, { x: 596, y: bounds.minY + spanY * 0.22 }];
-    const driftX = Math.sin(loopU * TAU) * CFG.motion.twinEyeDriftPx;
-    const driftY = Math.cos(loopU * TAU * 2) * 1.6;
-    const eyeStyle = (dna.genes.eyes === "twin_almond_slit" || eyes.length === 1) ? "almond" : "round";
-
-    ctx.fillStyle = P.ink;
-    for (const e of eyes) {
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y, eyeStyle === "almond" ? 48 : 38, eyeStyle === "almond" ? 32 : 34, 0, 0, TAU);
-      ctx.fill();
+    // 4. Inverted speckled hat/crown/moon (exact Taking Tiger Mountain peach + boiling ink flecks)
+    if (hasHat) {
+      drawTtmHatOverlay(new Path2D(customContour.hatPath), loopU, boilStep);
     }
-    for (const e of eyes) {
-      drawBlinkingEye(e.x, e.y, eyeStyle === "almond" ? 36 : 26, eyeStyle === "almond" ? 21 : 26, blinkScale, driftX, driftY, eyeStyle);
+
+    // 5. Crisp dark hood void & peeking face eyes (under yellow hat brim) + focal occult almond eye
+    const driftX = Math.sin(loopU * TAU) * (CFG.motion.staffEyeDriftPx || 5.5);
+    const driftY = Math.cos(loopU * TAU) * 2.0;
+
+    if (customContour.hoodEyes && customContour.hoodEyes.length === 2) {
+      const mx = (customContour.hoodEyes[0].x + customContour.hoodEyes[1].x) * 0.5;
+      const my = (customContour.hoodEyes[0].y + customContour.hoodEyes[1].y) * 0.5;
+      ctx.fillStyle = P.ink;
+      ctx.beginPath();
+      ctx.ellipse(mx, my + 8, 86, 62, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = P.faceEyes;
+      const eh = Math.max(0.9, 5.2 * blinkScale);
+      for (const he of customContour.hoodEyes) {
+        ctx.beginPath();
+        ctx.ellipse(he.x, he.y, 9.5, eh, 0.04, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    const eyes = customContour.eyes || [];
+    if (eyes.length === 1) {
+      drawTtmAlmondEye(eyes[0].x, eyes[0].y, 124, 54, blinkScale, driftX, driftY);
+    } else if (eyes.length >= 2) {
+      const mx = (eyes[0].x + eyes[1].x) * 0.5;
+      const my = (eyes[0].y + eyes[1].y) * 0.5;
+      ctx.fillStyle = P.ink;
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 88, 56, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = P.faceEyes;
+      const eh = Math.max(1.2, 6.2 * blinkScale);
+      for (const e of eyes.slice(0, 2)) {
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, 11.5, eh, 0.04, 0, TAU);
+        ctx.fill();
+      }
     }
   }
 
@@ -1316,49 +1447,35 @@
     let blinkScale = 1.0;
     if (blinkCycle > CFG.timing.blinkIntervalSec - CFG.timing.blinkDurationSec) {
       const b = (blinkCycle - (CFG.timing.blinkIntervalSec - CFG.timing.blinkDurationSec)) / CFG.timing.blinkDurationSec;
-      blinkScale = Math.max(0.08, Math.abs(Math.cos(b * Math.PI)));
+      blinkScale = Math.max(0.1, Math.abs(Math.cos(b * Math.PI)));
     }
 
-    // 1. Static risograph paper backdrop + sparse drifting dust specks
+    // 1. Clean edge-to-edge Taking Tiger Mountain risograph paper backdrop ONLY
     ctx.drawImage(bgCanvas, 0, 0);
-    drawSkyParticles(loopU, boilStep);
 
-    // 2. Botanical framing
-    drawFlora(loopU, boilStep);
-
-    // 3. Guardian silhouette with subtle breathing sway
-    ctx.save();
-    ctx.translate(CX, H);
-    ctx.rotate(sway * CFG.motion.figureSwayRad);
-    ctx.translate(-CX, -H);
-    ctx.translate(sway * CFG.motion.figureSwayPx, Math.sin(loopU * TAU * 2) * 1.6);
-
+    // 2. Full-bleed surreal figure with near-imperceptible breathing sway (NO floor, NO sky dots, NO ferns!)
     if (customContour && customContour.svgPath) {
-      const hab = customContour.habitat || dna.habitat || "grounded";
-      if (hab === "floating") {
-        // Slim buoyant checkered horizon strip for aquatic/airborne silhouettes
-        const strip = new Path2D("M 0,1755 L 1080,1755 L 1080,1920 L 0,1920 Z");
-        drawSlidingCheckerOverlay(strip, { minX: 0, maxX: W, minY: 1755, maxY: H }, loopU, 54);
-        ctx.strokeStyle = P.ink;
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(0, 1755);
-        ctx.lineTo(W, 1755);
-        ctx.stroke();
-      } else {
-        drawFloorChecker(loopU, "skew");
-      }
+      ctx.save();
+      ctx.translate(CX, H);
+      ctx.rotate(sway * CFG.motion.figureSwayRad);
+      ctx.translate(-CX, -H);
+      ctx.translate(sway * CFG.motion.figureSwayPx, Math.sin(loopU * TAU * 2) * 1.5);
       drawCustomContourCreature(loopU, boilStep, blinkScale);
+      ctx.restore();
     } else {
-      drawBaseAndFloor(loopU, boilStep);
+      // Procedural fallback strictly in Taking Tiger Mountain palette (no floor bar!)
+      ctx.save();
+      ctx.translate(CX, H);
+      ctx.rotate(sway * CFG.motion.figureSwayRad);
+      ctx.translate(-CX, -H);
+      ctx.translate(sway * CFG.motion.figureSwayPx, Math.sin(loopU * TAU * 2) * 1.5);
       drawAppendages(loopU, boilStep);
       drawCollarAndTorso(loopU, boilStep);
       drawHead(loopU, boilStep);
       drawFaceEyes(loopU, blinkScale);
       drawCrown(loopU, boilStep, blinkScale);
+      ctx.restore();
     }
-
-    ctx.restore();
   }
 
   /* ---------- Controls & Animation Loop ---------- */
@@ -1386,7 +1503,7 @@
   function applySeed(nextSeed, explicitPalette = undefined, explicitMusic = undefined) {
     customContour = null;
     dna = window.buildCreatureDNA(nextSeed, { palette: explicitPalette, music: explicitMusic });
-    P = CFG.palettes[dna.paletteKey] || CFG.palettes[CFG.defaultPalette];
+    P = getPalette(dna.paletteKey);
     rebuildBackgroundCache();
     rebuildProceduralTextures();
     syncHud();
@@ -1398,7 +1515,7 @@
     const order = CFG.paletteOrder || Object.keys(CFG.palettes);
     const nextKey = order[(order.indexOf(dna.paletteKey) + 1) % order.length];
     dna.paletteKey = nextKey;
-    P = CFG.palettes[nextKey];
+    P = getPalette(nextKey);
     rebuildBackgroundCache();
     syncHud();
     renderAtSec(lastElapsed / 1000);
@@ -1456,7 +1573,7 @@
     setPalette: (key) => {
       if (!CFG.palettes[key]) return;
       dna.paletteKey = key;
-      P = CFG.palettes[key];
+      P = getPalette(key);
       rebuildBackgroundCache();
       syncHud();
       renderAtSec(lastElapsed / 1000);

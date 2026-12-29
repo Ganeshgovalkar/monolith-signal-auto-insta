@@ -1,40 +1,32 @@
-# `@monolith_signal` Visual Style Guide (LOCKED PRODUCTION SPEC)
+# `@monolith_signal` Locked Visual & Audio Style Guide
 
-## Locked Reel Style — Pure-Code *Taking Tiger Mountain* Risograph Engine
-- **100% Pure HTML5 Canvas 2D Code:** Zero raster images rendered in final output, zero blurry glow, zero 3D photorealism, zero AI watermarks (`ai_label: OFF`).
-- **Zero Flat `#000000`:** Every silhouette and line uses deep **Midnight Indigo** (`#0E153A` or `#0A0F29`) ink on matte speckled risograph paper grain.
-- **Signature Motion Grammar:** Clipped 7-point organic pebble/particle blobs (`drawOrganicBlob`) flowing inside crisp silhouettes + 8 FPS boiling curved stitches + skewed sliding checkerboards + subtle breathing anchor (`±0.0022 rad`) + synchronized closed-eyelid blinks & gaze drift every `5.0s`.
-- **Unlimited Daily Creatures (7-Gene Procedural DNA):** `6` Crowns × `6` Head/Dome Silhouettes × `5` Eye Arrangements × `5` Torso/Collar Pieces × `6` Wing/Limb/Tail Appendages × `4` Checkerboard/Stripe Bases × `5` Botanical Framing Sets = **108,000+ unique structural combinations**, further mutated per seed in scale, flow direction, and blob size. Optional opt-in Cloudflare Workers AI contour-only hook (`cf_silhouette.mjs`) traces vector silhouettes only when `CF_ACCOUNT_ID` + `CF_API_TOKEN` + `--use-cf-ref` are provided, gracefully falling back to procedural DNA if unset.
+Pure-code HTML5 Canvas 2D *Taking Tiger Mountain* (`ref_recreation` / `localhost:8777`) risograph engine for daily automated `1080×1920` Instagram Reels (`30 FPS`, `15s` seamless loop, zero raster pixels drawn, zero blurry glow, zero forced floor).
 
-## Official Color Palette (Locked from 4 Approved Reference Images)
+## 1. Locked 2 Palettes (Exact `ref_recreation/config.js` Values)
+- **`reference` (Reference Risograph):**
+  - Backdrop: `#e1461d` (grain light `255,198,152`, dark `120,22,5`)
+  - Primary Ink: `#090605`
+  - Print Accent: `#ee8e5a` (shadow `#d97542`)
+  - Occult Eye: `#d984c0` sclera / `#4a273d` iris
+  - Peeking Face Eyes: `#bab2f2`
+- **`vibrant` (Monolith Vibrant):**
+  - Backdrop: `#16235c` (grain light `255,212,38`, dark `10,14,42`)
+  - Primary Ink: `#0a0f29`
+  - Print Accent: `#00c9c0` (shadow `#1b8ef2`)
+  - Occult Eye: `#ff3e8a` sclera / `#4b1d7f` iris
+  - Peeking Face Eyes: `#ffd426`
 
-| Role | Color Name | Hex | RGB |
-|---|---|---|---|
-| **Atmosphere Primary** | Electric Cerulean | `#1B8EF2` | `(27, 142, 242)` |
-| **Atmosphere Secondary** | Turquoise Cyan | `#00C9C0` | `(0, 201, 192)` |
-| **Hero Pop Accent 1** | Acid Magenta / Flamingo | `#FF3E8A` | `(255, 62, 138)` |
-| **Hero Pop Accent 2** | Solar Acid Yellow | `#FFD426` | `(255, 212, 38)` |
-| **Hero Pop Accent 3** | Tangerine Coral | `#FF6B35` | `(255, 107, 53)` |
-| **Deep Depth Shadow** | Psychedelic Royal Violet | `#4B1D7F` | `(75, 29, 127)` |
-| **Structural Ink (Never Flat Black)** | Midnight Indigo | `#0E153A` | `(14, 21, 58)` |
-| **Highlight / Cream** | Warm Parchment Ivory | `#F6E7C1` | `(246, 231, 193)` |
+## 2. Exact 4 Print Patterns (Zero Neon Confetti, Zero Side-Ferns, Zero Forced Floor)
+1. **Flowing Draped Coat Blotches (`bodyPath`):** Vertical columns (`33px` col, `30px` row, 80% `peach` / 20% `peachShadow` on `ink`) flowing downward at `42 px/s` seamlessly over `15s`, plus shaggy hand-inked `ink` perimeter fringe strokes.
+2. **Inverted Speckled Hat/Crown (`hatPath`):** Solid `peach` fill with boiling `ink` organic flecks (`8 FPS`, `±2px` boil) and crisp thin woodblock edge.
+3. **Boiling Knitted Scarf/Collar (`knitPath`):** Solid `peach` fill with dense short `ink` hatch lines boiling in place (`8 FPS`, `±2.8px`).
+4. **Optional Warped Trouser/Lower-Hem Checkerboard (`checkerPath`):** Shown inside the lower garment on even seeds only (never a horizontal floor bar), sliding diagonally down-left seamlessly over `15s`.
 
-## Cohesive Palette Chapters (Rotated by Seed)
-1. **`turquoise`** — Royal Violet × Turquoise Cyan × Tangerine Coral × Solar Yellow
-2. **`electric`** — Electric Cerulean × Acid Magenta × Solar Yellow × Parchment Ivory
-3. **`cobalt`** — Cobalt Indigo × Hot Magenta × Warm Parchment × Turquoise Cyan
-4. **`solar`** — Solar Marigold × Electric Cyan × Acid Magenta × Royal Violet
+## 3. Subject & Framing Rules
+- **36 non-creature surreal folk-occult figures** (hooded wizards, lantern hermits, twin watchers, tarot sages, key wardens, etc. — zero animals/creatures).
+- Generated via Cloudflare Workers AI `@cf/black-forest-labs/flux-2-klein-4b` (`576×1024` native 9:16), traced into pure vector polygons (Marching Squares + 2-pass Chaikin smoothing), and immediately discarded (zero raster pixels drawn).
+- **Full-bleed 9:16 frame fill:** Figures fill ~94–99% vertical frame height with lower robes bleeding cleanly off the bottom edge.
+- **No forced floor**, no sky confetti dots, no side-ferns.
 
-## Varied Animation-Matched Music (6 Genres × Seed Mutation)
-Every Reel synthesizes a unique seamless `48 kHz` stereo track (mastered `-14.5 dB RMS`, `-1.5 dB peak`) synced to the creature's BPM, transposing root note, motif, filter sweep, and panning per seed:
-1. **`mycelial_dub`** (80 BPM) — halftime dub sub-bass & dotted-eighth chord echoes
-2. **`nocturne_kalimba`** (88 BPM) — wooden kalimba ostinato & bowed low drone
-3. **`velvet_acid_arp`** (96 BPM) — resonant filter-swept analog synth arpeggio
-4. **`abyssal_handpan`** (72 BPM) — metallic handpan harmonics & sub-tide swell
-5. **`ritual_poly`** (84 BPM) — 3-against-4 glass bells & pitched hand drums
-6. **`lofi_organ_trance`** (76 BPM) — rotary organ chords & plucked upright bass
-
-## Caption & Hashtag Format
-- **2 poetic lines** generated combinatorically from each creature's DNA traits.
-- **Blank line + 5 curated hashtags** (strictly ≤5): `#generativeart #biomimicry #risograph #creativecoding #monolithsignal`.
-- **AI Label:** OFF (100% pure mathematical procedural code).
+## 4. Audio (6 Seed-Mutated Animation-Matched Genres)
+`mycelial_dub` (80 BPM) · `nocturne_kalimba` (88 BPM) · `velvet_acid_arp` (96 BPM) · `abyssal_handpan` (72 BPM) · `ritual_poly` (84 BPM) · `lofi_organ_trance` (76 BPM) — 48 kHz stereo, mastered `-14.5 dB` RMS / `< -1.5 dB` peak.
