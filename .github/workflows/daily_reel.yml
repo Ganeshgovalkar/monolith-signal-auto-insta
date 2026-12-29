@@ -1,0 +1,65 @@
+name: Daily Automated Instagram Reel (8:00 PM IST)
+
+on:
+  schedule:
+    # 14:30 UTC = 20:00 IST (8:00 PM IST) every day
+    - cron: "30 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and Python dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install -r requirements.txt
+
+      - name: Generate today's 30s Reaction-Diffusion Reel
+        id: gen
+        run: |
+          TODAY=$(TZ="Asia/Kolkata" date +"%Y%m%d")
+          TAG="daily-reel-${TODAY}"
+          python daily_generator.py --seed "${TODAY}" --auto --duration 30 --prefix "${TAG}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "mp4=exports/${TAG}/${TAG}_1080x1920.mp4" >> "$GITHUB_OUTPUT"
+          echo "cover=exports/${TAG}/${TAG}_Cover_1080x1920.png" >> "$GITHUB_OUTPUT"
+          echo "manifest=exports/${TAG}/${TAG}_manifest.json" >> "$GITHUB_OUTPUT"
+
+      - name: Host MP4 & Cover via GitHub Release (Public HTTPS URL)
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.gen.outputs.tag }}"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" \
+            "${{ steps.gen.outputs.mp4 }}" \
+            "${{ steps.gen.outputs.cover }}" \
+            --title "Automated Reel ${TAG}" \
+            --notes "Generated automatically by daily_generator.py"
+          BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
+          echo "video_url=${BASE}/$(basename '${{ steps.gen.outputs.mp4 }}')" >> "$GITHUB_OUTPUT"
+          echo "cover_url=${BASE}/$(basename '${{ steps.gen.outputs.cover }}')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish Reel to Instagram via Meta Graph API
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          VIDEO_URL: ${{ steps.release.outputs.video_url }}
+          COVER_URL: ${{ steps.release.outputs.cover_url }}
+          MANIFEST_PATH: ${{ steps.gen.outputs.manifest }}
+        run: python publish_reel.py
