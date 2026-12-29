@@ -548,18 +548,94 @@ def render_daily_reel(seed, motif, palette_name, duration=30.0, out_prefix=None)
     return meta
 
 
+def render_riso_reel(seed, palette="auto", music="auto", duration=15, out_prefix=None, use_cf_ref=False):
+    node_bin = shutil.which("node") or "/usr/local/bin/node"
+    riso_dir = os.path.join(STUDIO_DIR, "risograph_reel_engine")
+    export_mjs = os.path.join(riso_dir, "export_reel.mjs")
+    if not os.path.isfile(export_mjs) or not os.path.exists(node_bin):
+        print("[riso] Node or risograph_reel_engine/export_reel.mjs missing; falling back to pure-Python RD renderer.", flush=True)
+        pal_fallback = "vermilion" if palette in (None, "auto") or palette not in PALETTES else palette
+        return render_daily_reel(seed, MOTIFS[seed % len(MOTIFS)], pal_fallback, float(duration), out_prefix)
+
+    tag = out_prefix or f"riso_signal_{seed}"
+    run_dir = os.path.join(OUT_ROOT, tag)
+    os.makedirs(run_dir, exist_ok=True)
+    mp4_path = os.path.join(run_dir, f"{tag}_1080x1920.mp4")
+    cover_path = os.path.join(run_dir, f"{tag}_Cover_1080x1920.png")
+    qa_path = os.path.join(run_dir, f"{tag}_QA_sheet.jpg")
+    manifest_path = os.path.join(run_dir, f"{tag}_manifest.json")
+
+    cmd = [
+        node_bin, export_mjs,
+        "--seed", str(seed),
+        "--palette", palette or "auto",
+        "--music", music or "auto",
+        "--duration", str(int(round(duration))),
+        "--fps", str(FPS),
+        "--out", mp4_path,
+        "--cover", cover_path,
+        "--qa-strip", qa_path,
+        "--manifest", manifest_path,
+    ]
+    if use_cf_ref or os.environ.get("USE_CLOUDFLARE_REF") == "1":
+        cmd.append("--use-cf-ref")
+
+    env = os.environ.copy()
+    env["PATH"] = f"/usr/local/bin:/opt/homebrew/bin:/Users/ganeshgovalkar/miniforge3/envs/reels/bin:{env.get('PATH', '')}"
+    try:
+        subprocess.run(cmd, cwd=riso_dir, env=env, check=True)
+    except Exception as exc:
+        print(f"[riso] Exporter failed ({exc}); falling back to pure-Python RD renderer so daily slot never breaks.", flush=True)
+        pal_fallback = "vermilion" if palette in (None, "auto") or palette not in PALETTES else palette
+        return render_daily_reel(seed, MOTIFS[seed % len(MOTIFS)], pal_fallback, float(duration), out_prefix)
+
+    with open(manifest_path, "r", encoding="utf-8") as mf:
+        return json.load(mf)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=int(datetime.now().strftime("%Y%m%d")))
     ap.add_argument("--motif", choices=MOTIFS, default=None)
-    ap.add_argument("--palette", choices=list(PALETTES.keys()), default=None)
-    ap.add_argument("--duration", type=float, default=30.0)
+    ap.add_argument("--palette", type=str, default="auto")
+    ap.add_argument("--duration", type=float, default=15.0)
     ap.add_argument("--prefix", type=str, default=None)
-    ap.add_argument("--auto", action="store_true", help="Auto-rotate motif and palette from date seed")
+    ap.add_argument("--renderer", choices=["riso", "cml", "rd"], default=os.environ.get("MONOLITH_RENDERER", "riso"))
+    ap.add_argument("--music", type=str, default="auto")
+    ap.add_argument("--use-cf-ref", action="store_true")
+    ap.add_argument("--cml-preset", type=str, default=None)
+    ap.add_argument("--cml-prompt", type=str, default=None)
+    ap.add_argument("--auto", action="store_true", help="Auto-generate unique creature, palette & music from date seed")
     args = ap.parse_args()
 
-    pal_keys = list(PALETTES.keys())
-    day_index = datetime.now().timetuple().tm_yday
-    motif = args.motif or (MOTIFS[day_index % len(MOTIFS)] if args.auto else "obelisk")
-    palette = args.palette or (pal_keys[day_index % len(pal_keys)] if args.auto else "vermilion")
-    render_daily_reel(args.seed, motif, palette, args.duration, args.prefix)
+    if args.renderer == "riso":
+        meta = render_riso_reel(
+            seed=args.seed,
+            palette="auto" if args.auto and args.palette == "auto" else args.palette,
+            music="auto" if args.auto and args.music == "auto" else args.music,
+            duration=int(round(args.duration)),
+            out_prefix=args.prefix,
+            use_cf_ref=args.use_cf_ref,
+        )
+        print(json.dumps(meta, indent=2))
+    elif args.renderer == "cml":
+        import sys
+        cml_scripts = os.path.join(STUDIO_DIR, "creative-motion-lab", "scripts")
+        if cml_scripts not in sys.path:
+            sys.path.insert(0, cml_scripts)
+        from cml_daily_bridge import render_cml_daily_reel
+        meta = render_cml_daily_reel(
+            seed=args.seed,
+            preset=args.cml_preset,
+            prompt=args.cml_prompt,
+            duration=int(round(args.duration)),
+            fps=FPS,
+            out_prefix=args.prefix,
+        )
+        print(json.dumps(meta, indent=2))
+    else:
+        pal_keys = list(PALETTES.keys())
+        day_index = datetime.now().timetuple().tm_yday
+        motif = args.motif or (MOTIFS[day_index % len(MOTIFS)] if args.auto else "obelisk")
+        palette = args.palette if args.palette in PALETTES else (pal_keys[day_index % len(pal_keys)] if args.auto else "vermilion")
+        render_daily_reel(args.seed, motif, palette, args.duration, args.prefix)

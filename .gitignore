@@ -1,4 +1,6 @@
 __pycache__/
 *.pyc
 exports/
+risograph_reel_engine/node_modules/
+risograph_reel_engine/exports/
 .DS_Store

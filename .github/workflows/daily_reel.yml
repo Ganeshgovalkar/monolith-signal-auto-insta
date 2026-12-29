@@ -36,17 +36,40 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg and Python dependencies
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache npm and Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.npm
+          key: pw-${{ runner.os }}-${{ hashFiles('risograph_reel_engine/package.json') }}
+
+      - name: Install FFmpeg, Python deps, and pinned Playwright engine
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -r requirements.txt
+          cd risograph_reel_engine && npm install --no-audit --no-fund
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install-deps chromium
+          fi
 
-      - name: Generate today's 30s Reaction-Diffusion Reel
+      - name: Generate today's 15s Pure-Code Risograph Reel
         id: gen
         env:
           SCHEDULE: ${{ github.event.schedule }}
           SEED_OFFSET: ${{ inputs.seed_offset }}
           TAG_SUFFIX: ${{ inputs.tag_suffix }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          USE_CLOUDFLARE_REF: ${{ vars.USE_CLOUDFLARE_REF }}
         run: |
           TODAY=$(TZ="Asia/Kolkata" date +"%Y%m%d")
           case "${SCHEDULE}" in
@@ -55,7 +78,7 @@ jobs:
           esac
           SEED=$((TODAY + ${SEED_OFFSET:-0}))
           TAG="daily-reel-${TODAY}${TAG_SUFFIX}"
-          python daily_generator.py --seed "${SEED}" --auto --duration 30 --prefix "${TAG}"
+          python daily_generator.py --renderer riso --seed "${SEED}" --auto --duration 15 --prefix "${TAG}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "mp4=exports/${TAG}/${TAG}_1080x1920.mp4" >> "$GITHUB_OUTPUT"
           echo "cover=exports/${TAG}/${TAG}_Cover_1080x1920.png" >> "$GITHUB_OUTPUT"
@@ -72,7 +95,7 @@ jobs:
             "${{ steps.gen.outputs.mp4 }}" \
             "${{ steps.gen.outputs.cover }}" \
             --title "Automated Reel ${TAG}" \
-            --notes "Generated automatically by daily_generator.py"
+            --notes "Generated automatically by daily_generator.py (risograph_reel_engine)"
           BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
           echo "video_url=${BASE}/$(basename '${{ steps.gen.outputs.mp4 }}')" >> "$GITHUB_OUTPUT"
           echo "cover_url=${BASE}/$(basename '${{ steps.gen.outputs.cover }}')" >> "$GITHUB_OUTPUT"

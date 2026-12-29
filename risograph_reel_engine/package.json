@@ -1,0 +1,15 @@
+{
+  "name": "monolith-risograph-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency pure-code Taking Tiger Mountain risograph particle Reel engine with unlimited 7-gene Creature DNA and 6-genre seed-mutated audio",
+  "type": "module",
+  "scripts": {
+    "export": "node export_reel.mjs",
+    "gallery": "node export_reel.mjs --gallery exports/Random_6_Daily_Creatures_Gallery.jpg",
+    "test:audio": "node music_synth.mjs --test"
+  },
+  "dependencies": {
+    "playwright": "1.50.1"
+  }
+}
