@@ -89,6 +89,7 @@
   let skySpecks = [];
   let headBlobs = [];
   let wingBlobs = [];
+  let bodyGridBlobs = [];
   let gillStrokes = [];
   let torsoStitches = [];
   let scarfTailStitches = [];
@@ -166,6 +167,29 @@
           ph: rng() * TAU,
           tier: rng(),
           seed: (col * 53 + r) * 19.1,
+        });
+      }
+    }
+
+    // Dense full-canvas organic blotch grid for asymmetric/profile Cloudflare contours (zero NaN)
+    bodyGridBlobs = [];
+    const gCols = 32;
+    const gRows = 24;
+    for (let col = 0; col < gCols; col++) {
+      const cf = (col + 0.5) / gCols;
+      const bx = 50 + cf * 980;
+      const fan = (cf - 0.5) * 0.22;
+      for (let r = 0; r < gRows; r++) {
+        bodyGridBlobs.push({
+          baseX: bx + (rng() - 0.5) * 12,
+          yFrac: (r + (col % 2) * 0.5) / gRows,
+          fan,
+          rx: (10.5 + rng() * 6.8) * bMul,
+          ry: (8.2 + rng() * 5.4) * bMul,
+          rot: (rng() - 0.5) * 0.9,
+          ph: rng() * TAU,
+          tier: rng(),
+          seed: (col * 67 + r) * 23.3 + 9,
         });
       }
     }
@@ -1136,18 +1160,146 @@
   /* ================================================================
      OPTIONAL CLOUDFLARE CONTOUR-ONLY RENDERER (Zero raster pixels!)
      ================================================================ */
-  function drawCustomContourCreature(loopU, boilStep, blinkScale) {
-    const p2d = new Path2D(customContour.svgPath);
+  function drawSlidingCheckerOverlay(clipPath, bounds, loopU, cellSize = 40) {
+    ctx.save();
+    ctx.clip(clipPath, "evenodd");
+    const bx = bounds ? bounds.minX - 60 : 0;
+    const by = bounds ? bounds.minY - 60 : 0;
+    const bw = bounds ? (bounds.maxX - bounds.minX) + 120 : W;
+    const bh = bounds ? (bounds.maxY - bounds.minY) + 120 : H;
     ctx.fillStyle = P.ink;
-    ctx.fill(p2d);
-    fillWithFlowingBlobs(p2d, 180, 1460, headBlobs.concat(wingBlobs), loopU, boilStep, 0);
-    ctx.strokeStyle = P.ink;
-    ctx.lineWidth = 8;
-    ctx.stroke(p2d);
+    ctx.fillRect(bx, by, bw, bh);
+    const sx = ((loopU * -2 * cellSize * 2) % (cellSize * 2) + cellSize * 2) % (cellSize * 2);
+    const sy = ((loopU * 3 * cellSize * 2) % (cellSize * 2) + cellSize * 2) % (cellSize * 2);
+    ctx.fillStyle = P.checker;
+    const cols = Math.ceil(bw / cellSize) + 4;
+    const rows = Math.ceil(bh / cellSize) + 4;
+    for (let r = -2; r < rows; r++) {
+      const y0 = by + r * cellSize + sy - cellSize * 2;
+      const skew = Math.sin(loopU * TAU * 2 + r * 0.7) * 5.0;
+      for (let c = -2; c < cols; c++) {
+        if ((r + c) & 1) continue;
+        const x0 = bx + c * cellSize + sx - cellSize * 2 + skew;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0 + cellSize - 1.5, y0);
+        ctx.lineTo(x0 + cellSize - 1.5 + cellSize * 0.24, y0 + cellSize - 1.5);
+        ctx.lineTo(x0 + cellSize * 0.24, y0 + cellSize - 1.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
 
-    const drift = Math.sin(loopU * TAU) * CFG.motion.twinEyeDriftPx;
-    for (const eye of customContour.eyes || [{ x: 484, y: 580 }, { x: 596, y: 580 }]) {
-      drawBlinkingEye(eye.x, eye.y, 26, 26, blinkScale, drift, 0, "round");
+  function drawBoilKnitOverlay(clipPath, bounds, loopU, boilStep) {
+    ctx.save();
+    ctx.clip(clipPath, "evenodd");
+    const bx = bounds ? bounds.minX - 20 : 0;
+    const by = bounds ? bounds.minY - 20 : 0;
+    const bw = bounds ? (bounds.maxX - bounds.minX) + 40 : W;
+    const bh = bounds ? (bounds.maxY - bounds.minY) + 40 : H;
+    ctx.fillStyle = (dna.seed & 1) ? P.scarf : P.scarfAlt;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const stepX = 32;
+    const stepY = 24;
+    let si = 0;
+    for (let y = by; y < by + bh; y += stepY) {
+      for (let x = bx; x < bx + bw; x += stepX) {
+        si++;
+        const jx = (hash1(si * 7.3 + boilStep * 5.9) - 0.5) * CFG.motion.stitchBoilAmp;
+        const jy = (hash1(si * 11.7 + boilStep * 8.3) - 0.5) * CFG.motion.stitchBoilAmp;
+        const ang = (Math.sin(si * 0.43 + y * 0.01) * 0.65) + Math.sin(loopU * TAU * 2 + si * 0.2) * 0.14;
+        const len = 13 + (si % 4) * 3;
+        ctx.moveTo(x + jx, y + jy);
+        ctx.lineTo(x + jx + Math.cos(ang) * len, y + jy + Math.sin(ang) * len);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawCustomContourCreature(loopU, boilStep, blinkScale) {
+    const bounds = customContour.bounds || { minX: 120, maxX: 960, minY: 180, maxY: 1620 };
+    const spanY = Math.max(420, bounds.maxY - bounds.minY);
+    const bodyP2d = new Path2D(customContour.svgPath);
+
+    // 1. Solid Midnight Indigo base + full-grid flowing risograph blotches (evenodd keeps holes!)
+    ctx.fillStyle = P.ink;
+    ctx.fill(bodyP2d, "evenodd");
+    ctx.save();
+    ctx.clip(bodyP2d, "evenodd");
+    const dir = dna.morph.flowDir;
+    const cycles = dna.morph.flowCycles;
+    const step = 1 / cycles;
+    for (let i = 0; i < bodyGridBlobs.length; i++) {
+      const b = bodyGridBlobs[i];
+      const u = (b.yFrac + loopU * cycles * step) % 1;
+      const y = bounds.minY + u * spanY;
+      const wave = Math.sin(loopU * TAU * 2 + y * 0.011 + b.ph) * CFG.motion.coatWaveAmpX;
+      const boilX = (hash1(b.seed + boilStep * 7.1) - 0.5) * 2.2;
+      const boilY = (hash1(b.seed + boilStep * 11.3) - 0.5) * 2.2;
+      const pulse = 1 + 0.1 * Math.sin(loopU * TAU * 3 + b.ph);
+      const diagShift = dir === "diagonal" ? (u - 0.5) * 58 : 0;
+      const x = b.baseX + (u - 0.3) * 120 * b.fan + diagShift + wave + boilX;
+      ctx.fillStyle = b.tier > 0.72 ? P.blobSecondary : b.tier > 0.16 ? P.blobPrimary : P.blobAccent;
+      drawOrganicBlob(ctx, x, y + boilY, b.rx * pulse, b.ry * pulse, b.rot, b.seed);
+    }
+    ctx.restore();
+
+    // 2. Secondary Taking Tiger Mountain texture zone (crimson-traced accent OR curved mid-body sash)
+    const useChecker = (dna.seed % 2) === 0;
+    if (customContour.accentPath && customContour.accentPath.length > 10) {
+      const accP2d = new Path2D(customContour.accentPath);
+      if (useChecker) drawSlidingCheckerOverlay(accP2d, bounds, loopU, 36);
+      else drawBoilKnitOverlay(accP2d, bounds, loopU, boilStep);
+      ctx.strokeStyle = P.ink;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = "round";
+      ctx.stroke(accP2d);
+    } else {
+      const sy0 = bounds.minY + spanY * 0.44;
+      const sy1 = bounds.minY + spanY * 0.62;
+      const sash = new Path2D(
+        `M ${bounds.minX - 40},${sy0 + 28} Q ${CX},${sy0 - 34} ${bounds.maxX + 40},${sy0 - 18} ` +
+        `L ${bounds.maxX + 40},${sy1 - 24} Q ${CX},${sy1 + 36} ${bounds.minX - 40},${sy1 + 14} Z`
+      );
+      ctx.save();
+      ctx.clip(bodyP2d, "evenodd");
+      if (useChecker) drawSlidingCheckerOverlay(sash, bounds, loopU, 38);
+      else drawBoilKnitOverlay(sash, bounds, loopU, boilStep);
+      ctx.strokeStyle = P.ink;
+      ctx.lineWidth = 5;
+      ctx.stroke(sash);
+      ctx.restore();
+    }
+
+    // 3. Re-stroke outer & hole silhouette contours crisply in Midnight Indigo
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.stroke(bodyP2d);
+
+    // 4. Crisp Midnight Indigo eye-socket void + synchronized blinking eyes
+    const eyes = customContour.eyes && customContour.eyes.length > 0
+      ? customContour.eyes
+      : [{ x: 484, y: bounds.minY + spanY * 0.22 }, { x: 596, y: bounds.minY + spanY * 0.22 }];
+    const driftX = Math.sin(loopU * TAU) * CFG.motion.twinEyeDriftPx;
+    const driftY = Math.cos(loopU * TAU * 2) * 1.6;
+    const eyeStyle = (dna.genes.eyes === "twin_almond_slit" || eyes.length === 1) ? "almond" : "round";
+
+    ctx.fillStyle = P.ink;
+    for (const e of eyes) {
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y, eyeStyle === "almond" ? 48 : 38, eyeStyle === "almond" ? 32 : 34, 0, 0, TAU);
+      ctx.fill();
+    }
+    for (const e of eyes) {
+      drawBlinkingEye(e.x, e.y, eyeStyle === "almond" ? 36 : 26, eyeStyle === "almond" ? 21 : 26, blinkScale, driftX, driftY, eyeStyle);
     }
   }
 
@@ -1182,7 +1334,20 @@
     ctx.translate(sway * CFG.motion.figureSwayPx, Math.sin(loopU * TAU * 2) * 1.6);
 
     if (customContour && customContour.svgPath) {
-      drawFloorChecker(loopU, "skew");
+      const hab = customContour.habitat || dna.habitat || "grounded";
+      if (hab === "floating") {
+        // Slim buoyant checkered horizon strip for aquatic/airborne silhouettes
+        const strip = new Path2D("M 0,1755 L 1080,1755 L 1080,1920 L 0,1920 Z");
+        drawSlidingCheckerOverlay(strip, { minX: 0, maxX: W, minY: 1755, maxY: H }, loopU, 54);
+        ctx.strokeStyle = P.ink;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(0, 1755);
+        ctx.lineTo(W, 1755);
+        ctx.stroke();
+      } else {
+        drawFloorChecker(loopU, "skew");
+      }
       drawCustomContourCreature(loopU, boilStep, blinkScale);
     } else {
       drawBaseAndFloor(loopU, boilStep);
@@ -1213,7 +1378,7 @@
       btnPlay.setAttribute("aria-pressed", String(paused));
     }
     if (btnPalette) btnPalette.textContent = `Palette: ${P.name}`;
-    if (dnaBadge) dnaBadge.textContent = `${dna.dnaCode} · ${dna.musicStyle}`;
+    if (dnaBadge) dnaBadge.textContent = `${dna.archetypeName || dna.dnaCode} · ${dna.musicStyle}`;
     const stageEl = document.querySelector(".stage");
     if (stageEl) stageEl.style.background = P.bg;
   }
@@ -1296,8 +1461,12 @@
       syncHud();
       renderAtSec(lastElapsed / 1000);
     },
-    setCustomContour: (svgPath, eyes = []) => {
-      customContour = { svgPath, eyes };
+    setCustomContour: (svgOrObj, eyes = []) => {
+      if (svgOrObj && typeof svgOrObj === "object") {
+        customContour = svgOrObj;
+      } else {
+        customContour = { svgPath: svgOrObj, eyes };
+      }
       renderAtSec(lastElapsed / 1000);
     },
     getMeta: () => ({ ...dna }),

@@ -76,7 +76,7 @@ function parseArgs(argv) {
     music: 'auto',
     duration: 15,
     fps: 30,
-    useCfRef: process.env.USE_CLOUDFLARE_REF === '1',
+    useCfRef: ['1', 'true', 'yes', 'on'].includes(String(process.env.USE_CLOUDFLARE_REF || '').trim().toLowerCase()),
     out: null,
     cover: null,
     qaStrip: null,
@@ -198,9 +198,20 @@ async function main() {
           window.__SCENE__.seek(2.4);
           return m;
         }, sd);
+        let srcTag = 'DNA';
+        if (opts.useCfRef) {
+          const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.habitat);
+          if (cfContour) {
+            await page.evaluate((c) => {
+              window.__SCENE__.setCustomContour(c);
+              window.__SCENE__.seek(2.4);
+            }, cfContour);
+            srcTag = 'CF';
+          }
+        }
         const png = await page.screenshot({ type: 'png', omitBackground: false });
-        frames.push({ b64: png.toString('base64'), label: `${meta.dnaCode} · ${meta.musicStyle}` });
-        console.log(`Gallery seed ${sd}: ${meta.genes.head}/${meta.genes.appendages}/${meta.genes.crown} [${meta.paletteKey}] (${meta.musicStyle})`);
+        frames.push({ b64: png.toString('base64'), label: `${meta.archetype} · ${meta.musicStyle}` });
+        console.log(`Gallery seed ${sd} [${srcTag}]: ${meta.archetypeName} [${meta.paletteKey}] (${meta.musicStyle})`);
       }
       const galleryOut = path.resolve(process.cwd(), opts.gallery);
       await buildContactSheet(page, frames, galleryOut, 3);
@@ -209,11 +220,13 @@ async function main() {
     }
 
     let meta = await page.evaluate(() => window.__SCENE__.getMeta());
+    let contourSource = 'procedural-dna';
 
     if (opts.useCfRef) {
-      const cfContour = await fetchCloudflareContour(page, meta.cfPrompt);
+      const cfContour = await fetchCloudflareContour(page, meta.cfPrompt, meta.habitat);
       if (cfContour) {
-        await page.evaluate((c) => window.__SCENE__.setCustomContour(c.svgPath, c.eyes), cfContour);
+        contourSource = 'cloudflare-contour';
+        await page.evaluate((c) => window.__SCENE__.setCustomContour(c), cfContour);
       }
     }
 
@@ -275,6 +288,9 @@ async function main() {
     const sizeMb = +(fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
     const result = {
       generator: 'risograph-creature-dna',
+      archetype: meta.archetype,
+      archetypeName: meta.archetypeName,
+      contourSource,
       seed: meta.seed,
       dnaCode: meta.dnaCode,
       genes: meta.genes,

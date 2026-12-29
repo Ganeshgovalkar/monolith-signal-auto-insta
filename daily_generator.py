@@ -577,7 +577,7 @@ def render_riso_reel(seed, palette="auto", music="auto", duration=15, out_prefix
         "--qa-strip", qa_path,
         "--manifest", manifest_path,
     ]
-    if use_cf_ref or os.environ.get("USE_CLOUDFLARE_REF") == "1":
+    if use_cf_ref or str(os.environ.get("USE_CLOUDFLARE_REF", "")).strip().lower() in ("1", "true", "yes", "on"):
         cmd.append("--use-cf-ref")
 
     env = os.environ.copy()
