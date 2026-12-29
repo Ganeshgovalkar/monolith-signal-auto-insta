@@ -1,8 +1,10 @@
-name: Daily Automated Instagram Reel (8:00 PM IST)
+name: Automated Instagram Reels (2x Daily - 8:00 AM & 8:00 PM IST)
 
 on:
   schedule:
-    # 14:30 UTC = 20:00 IST (8:00 PM IST) every day
+    # 02:30 UTC = 08:00 IST
+    - cron: "30 2 * * *"
+    # 14:30 UTC = 20:00 IST
     - cron: "30 14 * * *"
   workflow_dispatch:
     inputs:
@@ -42,10 +44,15 @@ jobs:
       - name: Generate today's 30s Reaction-Diffusion Reel
         id: gen
         env:
+          SCHEDULE: ${{ github.event.schedule }}
           SEED_OFFSET: ${{ inputs.seed_offset }}
           TAG_SUFFIX: ${{ inputs.tag_suffix }}
         run: |
           TODAY=$(TZ="Asia/Kolkata" date +"%Y%m%d")
+          case "${SCHEDULE}" in
+            "30 2 * * *")  SEED_OFFSET=0;   TAG_SUFFIX="-am" ;;
+            "30 14 * * *") SEED_OFFSET=500; TAG_SUFFIX="-pm" ;;
+          esac
           SEED=$((TODAY + ${SEED_OFFSET:-0}))
           TAG="daily-reel-${TODAY}${TAG_SUFFIX}"
           python daily_generator.py --seed "${SEED}" --auto --duration 30 --prefix "${TAG}"
