@@ -210,7 +210,7 @@ async function main() {
           }
         }
         const png = await page.screenshot({ type: 'png', omitBackground: false });
-        frames.push({ b64: png.toString('base64'), label: `${meta.archetype} · ${meta.paletteKey} · ${meta.musicStyle}` });
+        frames.push({ b64: png.toString('base64'), label: `${meta.archetypeName} · ${meta.musicStyle}` });
         console.log(`Gallery seed ${sd} [${srcTag}]: ${meta.archetypeName} [${meta.paletteKey}] (${meta.musicStyle})`);
       }
       const galleryOut = path.resolve(process.cwd(), opts.gallery);

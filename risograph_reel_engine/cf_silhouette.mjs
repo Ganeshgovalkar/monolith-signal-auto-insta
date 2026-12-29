@@ -1,15 +1,16 @@
 /**
- * Zero-Dependency Cloudflare Workers AI 3-Zone Vector Tracer
+ * Zero-Dependency Cloudflare Workers AI 3-Ink Punk-Folk Vector Tracer
  * Uses native 9:16 portrait @cf/black-forest-labs/flux-2-klein-4b (multipart/form-data)
  * with automatic fallback to @cf/black-forest-labs/flux-1-schnell if needed.
- * Traces strictly 3 flat color zones into pure mathematical SVG polygons via
- * Marching Squares + 2-pass Chaikin corner-cutting smoothing (zero raster pixels rendered):
- *   - bodyPath (pitch black cloak/body/staff -> flowing tonal peach blotches on ink + fringe)
- *   - hatPath (yellow hat/crown/moon -> inverted peach fill + boiling ink flecks)
- *   - knitPath (crimson scarf/collar/tails -> peach fill + boiling ink knit stitches)
- *   - checkerPath (optional lower trouser/hem inside figure on even seeds; NEVER a floor!)
+ * Segments vermilion-background / pitch-black / warm-peach / supernatural-eye prints
+ * into pure mathematical SVG polygons via Marching Squares + 2-pass Chaikin smoothing
+ * (zero raster pixels ever rendered):
+ *   - bodyPath (pitch black cloak/robe/outlines/staff -> flowing peach blotches on ink + fringe)
+ *   - hatPath (upper peach connected components <= 42% height -> inverted peach + boiling ink flecks)
+ *   - knitPath (lower peach connected components > 42% height -> peach + boiling ink knit/punk hatch)
+ *   - checkerPath (optional lower trouser/hem inside robe on even seeds; NEVER a floor!)
  *   - fringeEdges (outer darkMask samples + outward normals for shaggy hand-inked edges)
- *   - eyes (1 almond occult eye or 2 tiny peeking face eyes)
+ *   - eyes (supernatural glowing eye anchors)
  */
 
 const PORTRAIT_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
@@ -109,7 +110,6 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         im.src = `data:${imgMime};base64,${imgB64}`;
       });
 
-      // Keep crisp 9:16 tracing grid (max dimension 280px -> ~158x280 for 576x1024)
       const maxDim = 280;
       const sc = maxDim / Math.max(im.width || 1, im.height || 1);
       const sw = Math.max(72, Math.round((im.width || 1) * sc));
@@ -119,32 +119,41 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
       c.width = sw;
       c.height = sh;
       const g = c.getContext('2d', { willReadFrequently: true });
-      g.fillStyle = '#FFFFFF';
+      g.fillStyle = '#E1461D';
       g.fillRect(0, 0, sw, sh);
       g.drawImage(im, 0, 0, sw, sh);
       const px = g.getImageData(0, 0, sw, sh).data;
 
-      // Sample 4 corners (6px inset) for adaptive white background luminance
-      const sampleLum = (x, y) => {
-        const i = (Math.min(sh - 1, Math.max(0, y)) * sw + Math.min(sw - 1, Math.max(0, x))) * 4;
-        return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      // Compute median background color (bgR, bgG, bgB) from top + upper-left + upper-right borders
+      const rs = [], gs = [], bs = [];
+      const pushPx = (x, y) => {
+        const i = (y * sw + x) * 4;
+        rs.push(px[i]); gs.push(px[i + 1]); bs.push(px[i + 2]);
       };
-      const inset = 6;
-      const bgLum = (
-        sampleLum(inset, inset) +
-        sampleLum(sw - 1 - inset, inset) +
-        sampleLum(inset, sh - 1 - inset) +
-        sampleLum(sw - 1 - inset, sh - 1 - inset)
-      ) * 0.25;
-      const darkThresh = Math.min(185, Math.max(90, bgLum - 38));
+      for (let y = 4; y < Math.min(10, sh - 4); y++) {
+        for (let x = 4; x < sw - 4; x++) pushPx(x, y);
+      }
+      const maxSideY = Math.round(sh * 0.75);
+      for (let y = 10; y < maxSideY; y++) {
+        for (let x = 4; x < 10; x++) pushPx(x, y);
+        for (let x = sw - 11; x < sw - 4; x++) pushPx(x, y);
+      }
+      const median = (arr) => {
+        const s = arr.slice().sort((a, b) => a - b);
+        return s[Math.floor(s.length * 0.5)] || 0;
+      };
+      const bgR = median(rs);
+      const bgG = median(gs);
+      const bgB = median(bs);
+      const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+      const isWhiteBg = bgLum > 218;
 
       // 1-pixel 0-border padding guarantees every Marching Squares loop closes cleanly
       const pw = sw + 2;
       const ph = sh + 2;
       const darkRaw = new Uint8Array(pw * ph);
-      const yelRaw = new Uint8Array(pw * ph);
-      const redRaw = new Uint8Array(pw * ph);
-      const cyanMask = new Uint8Array(pw * ph);
+      const peachRaw = new Uint8Array(pw * ph);
+      const eyeRaw = new Uint8Array(pw * ph);
       const allRaw = new Uint8Array(pw * ph);
 
       for (let y = 3; y < sh - 3; y++) {
@@ -153,19 +162,28 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
           const r = px[i], gr = px[i + 1], b = px[i + 2];
           const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
           const sat = Math.max(r, gr, b) - Math.min(r, gr, b);
+          const bgDist = Math.hypot(r - bgR, gr - bgG, b - bgB);
+
+          // Skip solid vermilion background (and optional soft vermilion-to-pink glow behind hat)
+          const isVermilionBg = !isWhiteBg && (
+            bgDist < 54 ||
+            (r > 195 && (r - b) > 70 && (r - gr) > 72 && lum < 190 && !(b > 140 && gr > 148))
+          );
+          const isBg = isWhiteBg ? (lum > 205 && sat < 30) : isVermilionBg;
+          if (isBg) continue;
+
           const pi = (y + 1) * pw + (x + 1);
-
-          const isYel = r > 165 && gr > 140 && b < 135 && (r - b) > 50;
-          const isRed = !isYel && r > 140 && (r - Math.max(gr, b)) > 42;
-          const isCyan = !isYel && !isRed && b > 110 && gr > 100 && (Math.min(gr, b) - r) > 35;
-          const isFg = isYel || isRed || isCyan || lum < darkThresh || sat > 45;
-
-          if (!isFg) continue;
           allRaw[pi] = 1;
-          if (isYel) yelRaw[pi] = 1;
-          else if (isRed) redRaw[pi] = 1;
-          else if (isCyan) cyanMask[pi] = 1;
-          else darkRaw[pi] = 1;
+          if (lum < 92) {
+            darkRaw[pi] = 1;
+          } else if (
+            (b > 145 && b >= r - 25 && lum > 130) ||
+            (lum > 224 && sat < 28)
+          ) {
+            eyeRaw[pi] = 1;
+          } else {
+            peachRaw[pi] = 1;
+          }
         }
       }
 
@@ -184,14 +202,38 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         return out;
       };
 
-      const darkMask = despeckle(darkRaw, 2);
-      const yelMask = despeckle(yelRaw, 2);
-      const redMask = despeckle(redRaw, 2);
-      const allMask = despeckle(allRaw, 2);
+      const closeMask = (src) => {
+        // Morphological close (3x3 dilate then erode) bridges thin hatching cracks into solid print blocks
+        const dil = new Uint8Array(pw * ph);
+        for (let y = 1; y < ph - 1; y++) {
+          for (let x = 1; x < pw - 1; x++) {
+            const idx = y * pw + x;
+            dil[idx] = (
+              src[idx] || src[idx - 1] || src[idx + 1] ||
+              src[idx - pw] || src[idx + pw] ||
+              src[idx - pw - 1] || src[idx - pw + 1] || src[idx + pw - 1] || src[idx + pw + 1]
+            ) ? 1 : 0;
+          }
+        }
+        const ero = new Uint8Array(pw * ph);
+        for (let y = 1; y < ph - 1; y++) {
+          for (let x = 1; x < pw - 1; x++) {
+            const idx = y * pw + x;
+            ero[idx] = (
+              dil[idx] && dil[idx - 1] && dil[idx + 1] &&
+              dil[idx - pw] && dil[idx + pw]
+            ) ? 1 : 0;
+          }
+        }
+        return ero;
+      };
 
-      // Compute tight combined bounding box across all 3 ink zones
-      let minX = pw, maxX = -1, minY = ph, maxY = -1;
-      let darkArea = 0, yelArea = 0, redArea = 0, allArea = 0;
+      const darkMask = despeckle(darkRaw, 2);
+      const peachMask = closeMask(despeckle(peachRaw, 2));
+      const allMask = closeMask(despeckle(allRaw, 2));
+
+      // Compute tight combined bounding box
+      let minX = pw, maxX = -1, minY = ph, maxY = -1, allArea = 0;
       for (let y = 1; y < ph - 1; y++) {
         for (let x = 1; x < pw - 1; x++) {
           const idx = y * pw + x;
@@ -202,16 +244,51 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
             if (y < minY) minY = y;
             if (y > maxY) maxY = y;
           }
-          if (darkMask[idx]) darkArea++;
-          if (yelMask[idx]) yelArea++;
-          if (redMask[idx]) redArea++;
         }
       }
       if (allArea < 120 || maxX <= minX || maxY <= minY) return null;
 
-      // Full-bleed 9:16 fit: figure boldly fills 94-99% height, bleeding cleanly off bottom edge!
+      // Split peachMask by connected-component vertical centroid:
+      // upper <= 42% height -> hatMask (speckled hat/mask/crown/moon)
+      // lower >  42% height -> knitMask (boiling knitted scarf/sleeves/patterned cloth/props)
       const srcW = maxX - minX + 1;
       const srcH = maxY - minY + 1;
+      const splitY = minY + srcH * 0.42;
+      const hatMask = new Uint8Array(pw * ph);
+      const knitMask = new Uint8Array(pw * ph);
+      let hatArea = 0, knitArea = 0;
+      {
+        const seen = new Uint8Array(pw * ph);
+        const q = [];
+        for (let y = 1; y < ph - 1; y++) {
+          for (let x = 1; x < pw - 1; x++) {
+            const idx = y * pw + x;
+            if (!peachMask[idx] || seen[idx]) continue;
+            const members = [];
+            let sumY = 0;
+            q.length = 0; q.push(idx); seen[idx] = 1;
+            while (q.length) {
+              const cur = q.pop();
+              const cy = Math.floor(cur / pw);
+              members.push(cur);
+              sumY += cy;
+              for (const n of [cur - 1, cur + 1, cur - pw, cur + pw]) {
+                if (n >= 0 && n < pw * ph && peachMask[n] && !seen[n]) {
+                  seen[n] = 1; q.push(n);
+                }
+              }
+            }
+            if (members.length < 4) continue;
+            const avgY = sumY / members.length;
+            const target = avgY <= splitY ? hatMask : knitMask;
+            for (let k = 0; k < members.length; k++) target[members[k]] = 1;
+            if (avgY <= splitY) hatArea += members.length;
+            else knitArea += members.length;
+          }
+        }
+      }
+
+      // Full-bleed 9:16 uniform fit (figure fills 94-99% height, bleeding cleanly off bottom edge)
       const targetW = 1040;
       const targetH = 1860;
       const fitMin = Math.min(targetW / srcW, targetH / srcH);
@@ -221,7 +298,6 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
       const outH = srcH * fit;
       const offX = 540 - outW * 0.5;
       const offY = Math.max(24, 1920 - outH);
-
       const mapPt = (gx, gy) => [offX + (gx - minX) * fit, offY + (gy - minY) * fit];
 
       const chaikin = (pts, passes = 2) => {
@@ -313,10 +389,10 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
       const bodyRes = traceRawLoops(darkMask, 14);
       if (!bodyRes.d) return null;
 
-      const hatPath = yelArea >= allArea * 0.015 ? traceRawLoops(yelMask, 10).d : '';
-      const knitPath = redArea >= allArea * 0.012 ? traceRawLoops(redMask, 8).d : '';
+      const hatPath = hatArea >= allArea * 0.01 ? traceRawLoops(hatMask, 8).d : '';
+      const knitPath = knitArea >= allArea * 0.01 ? traceRawLoops(knitMask, 8).d : '';
 
-      // Optional warped lower-garment/trousers checkerboard INSIDE figure ONLY (never a floor!)
+      // Optional warped lower-garment/trousers checkerboard INSIDE robe ONLY on even seeds (NO floor!)
       let checkerPath = '';
       if ((sd % 2) === 0) {
         const cutY = Math.round(minY + srcH * 0.87);
@@ -333,26 +409,23 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         }
       }
 
-      // Sample ~140 shaggy fringe perimeter points + outward normals along darkMask outer loops
+      // Shaggy hand-inked fringe samples along outer darkMask contours
       const fringeEdges = [];
       const sortedLoops = [...bodyRes.loops].sort((a, b) => b.length - a.length);
       const totalPts = sortedLoops.reduce((s, lp) => s + lp.length, 0);
-      const stride = Math.max(1, Math.floor(totalPts / 145));
+      const stride = Math.max(1, Math.floor(totalPts / 150));
       for (const lp of sortedLoops) {
         if (lp.length < 24) continue;
         for (let i = 0; i < lp.length; i += stride) {
           const prev = lp[(i - 2 + lp.length) % lp.length];
           const cur = lp[i];
           const next = lp[(i + 2) % lp.length];
-          // Skip points right at bottom edge bleed
           if (cur[1] > 1898) continue;
           const tx = next[0] - prev[0];
           const ty = next[1] - prev[1];
           const len = Math.hypot(tx, ty) || 1;
-          // Outward normal (opposite CW winding)
           let nx = ty / len;
           let ny = -tx / len;
-          // Verify normal points away from ink interior by checking darkMask 2px ahead
           const gx = Math.round(((cur[0] + nx * 16 - offX) / fit) + minX);
           const gy = Math.round(((cur[1] + ny * 16 - offY) / fit) + minY);
           if (gx >= 0 && gx < pw && gy >= 0 && gy < ph && darkMask[gy * pw + gx]) {
@@ -369,7 +442,7 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         if (fringeEdges.length >= 165) break;
       }
 
-      // Connected components helper for eye discovery
+      // Connected components helper for supernatural eye discovery
       const findBlobs = (mask, maxYLimit, minA, maxA) => {
         const seen = new Uint8Array(pw * ph);
         const blobs = [];
@@ -405,24 +478,26 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         return blobs.sort((a, b) => b.area - a.area);
       };
 
-      // Priority A: cyan eye dot(s) in upper 60% (no dark-surround check since staff eye floats inside white crescent!)
-      let eyes = [];
-      const cyanBlobs = findBlobs(cyanMask, Math.round(minY + srcH * 0.60), 4, 260);
-      if (cyanBlobs.length > 0) {
-        const chosen = [cyanBlobs[0]];
-        for (let i = 1; i < cyanBlobs.length; i++) {
-          const c2 = cyanBlobs[i];
-          if (Math.abs(c2.cy - cyanBlobs[0].cy) <= srcH * 0.08 && Math.abs(c2.cx - cyanBlobs[0].cx) <= srcW * 0.28) {
+      const pickEyePair = (candidates) => {
+        if (candidates.length === 0) return [];
+        const first = candidates[0];
+        const chosen = [first];
+        for (let i = 1; i < candidates.length; i++) {
+          const c2 = candidates[i];
+          if (Math.abs(c2.cy - first.cy) <= srcH * 0.08 && Math.abs(c2.cx - first.cx) >= 5 && Math.abs(c2.cx - first.cx) <= srcW * 0.28) {
             chosen.push(c2); break;
           }
         }
-        eyes = chosen.map((b) => {
+        return chosen.map((b) => {
           const [ex, ey] = mapPt(b.cx, b.cy);
           return { x: +ex.toFixed(1), y: +ey.toFixed(1) };
         });
-      }
+      };
 
-      // Priority B: small enclosed white eye hole(s) inside upper 48% of darkMask
+      // Priority A: supernatural orchid/lavender/white eye dots in upper 56%
+      let eyes = pickEyePair(findBlobs(eyeRaw, Math.round(minY + srcH * 0.56), 3, 180));
+
+      // Priority B: small enclosed white/bg holes inside upper 48% of darkMask
       if (eyes.length === 0) {
         const bgOutside = new Uint8Array(pw * ph);
         const q = [0]; bgOutside[0] = 1;
@@ -437,23 +512,10 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         }
         const holes = new Uint8Array(pw * ph);
         for (let i = 0; i < pw * ph; i++) if (!darkMask[i] && !bgOutside[i]) holes[i] = 1;
-        const hBlobs = findBlobs(holes, Math.round(minY + srcH * 0.48), 8, 220);
-        if (hBlobs.length > 0) {
-          const chosen = [hBlobs[0]];
-          for (let i = 1; i < hBlobs.length; i++) {
-            const c2 = hBlobs[i];
-            if (Math.abs(c2.cy - hBlobs[0].cy) <= srcH * 0.08 && Math.abs(c2.cx - hBlobs[0].cx) <= srcW * 0.25) {
-              chosen.push(c2); break;
-            }
-          }
-          eyes = chosen.map((b) => {
-            const [ex, ey] = mapPt(b.cx, b.cy);
-            return { x: +ex.toFixed(1), y: +ey.toFixed(1) };
-          });
-        }
+        eyes = pickEyePair(findBlobs(holes, Math.round(minY + srcH * 0.48), 6, 200));
       }
 
-      // Priority C: dark hood face void centroid under hat (top 22%-34% of darkMask)
+      // Priority C: dark mask/hood centroid in top 22%-34% of darkMask
       if (eyes.length === 0) {
         const y0 = Math.round(minY + srcH * 0.22);
         const y1 = Math.max(y0 + 1, Math.round(minY + srcH * 0.34));
@@ -470,29 +532,6 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         ];
       }
 
-      // Optional hood face void anchor between yellow hat brim and red scarf (gives twin peeking eyes even when staff eye exists!)
-      let hoodEyes = null;
-      if (yelArea >= allArea * 0.02 && eyes.length === 1) {
-        let yMaxY = -1;
-        for (let y = minY; y <= Math.round(minY + srcH * 0.42); y++) {
-          for (let x = minX; x <= maxX; x++) if (yelMask[y * pw + x] && y > yMaxY) yMaxY = y;
-        }
-        if (yMaxY > minY) {
-          const hy = Math.min(maxY - 10, yMaxY + Math.round(srcH * 0.045));
-          let sx = 0, cnt = 0;
-          for (let y = Math.max(minY, hy - 5); y <= Math.min(maxY, hy + 5); y++) {
-            for (let x = minX; x <= maxX; x++) if (darkMask[y * pw + x]) { sx += x; cnt++; }
-          }
-          if (cnt > 35) {
-            const [hx, hyOut] = mapPt(sx / cnt, hy);
-            hoodEyes = [
-              { x: +(hx - 24).toFixed(1), y: +hyOut.toFixed(1) },
-              { x: +(hx + 24).toFixed(1), y: +hyOut.toFixed(1) },
-            ];
-          }
-        }
-      }
-
       const [bx0, by0] = mapPt(minX, minY);
       const [bx1, by1] = mapPt(maxX, maxY);
 
@@ -503,20 +542,22 @@ export async function fetchCloudflareContour(page, promptText, seed = 20261230) 
         checkerPath,
         fringeEdges,
         eyes,
-        hoodEyes,
+        hoodEyes: null,
         bounds: {
           minX: +bx0.toFixed(1),
           maxX: +bx1.toFixed(1),
           minY: +by0.toFixed(1),
           maxY: +by1.toFixed(1),
         },
+        bgSample: [Math.round(bgR), Math.round(bgG), Math.round(bgB)],
       };
     }, { imgB64: payload.b64, imgMime: payload.mime, sd: Number(seed) || 20261230 });
 
     if (contour) {
       console.log(
-        `[cf-ref] Traced 3-zone TTM vector (body:${contour.svgPath.length}c hat:${contour.hatPath.length}c ` +
-        `knit:${contour.knitPath.length}c chk:${contour.checkerPath.length}c fringe:${contour.fringeEdges.length} eyes:${contour.eyes.length}); raster discarded.`
+        `[cf-ref] Traced punk-folk vector (bg:${contour.bgSample.join(',')} body:${contour.svgPath.length}c ` +
+        `hat:${contour.hatPath.length}c knit:${contour.knitPath.length}c chk:${contour.checkerPath.length}c ` +
+        `fringe:${contour.fringeEdges.length} eyes:${contour.eyes.length}); raster discarded.`
       );
     }
     return contour;

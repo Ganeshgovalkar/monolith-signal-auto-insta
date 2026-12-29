@@ -1389,9 +1389,15 @@
       ctx.restore();
     }
 
-    // 4. Inverted speckled hat/crown/moon (exact Taking Tiger Mountain peach + boiling ink flecks)
+    // 4. Inverted speckled witch hat / folk mask / crown (exact peach + boiling ink flecks)
     if (hasHat) {
       drawTtmHatOverlay(new Path2D(customContour.hatPath), loopU, boilStep);
+      ctx.save();
+      ctx.strokeStyle = P.ink;
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = "round";
+      ctx.stroke(new Path2D(customContour.hatPath));
+      ctx.restore();
     }
 
     // 5. Crisp dark hood void & peeking face eyes (under yellow hat brim) + focal occult almond eye
@@ -1512,7 +1518,7 @@
   }
 
   function cyclePalette() {
-    const order = CFG.paletteOrder || Object.keys(CFG.palettes);
+    const order = Object.keys(CFG.palettes);
     const nextKey = order[(order.indexOf(dna.paletteKey) + 1) % order.length];
     dna.paletteKey = nextKey;
     P = getPalette(nextKey);

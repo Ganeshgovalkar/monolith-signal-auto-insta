@@ -9,7 +9,7 @@ window.SCENE_CONFIG = {
   },
 
   defaultPalette: "reference",
-  paletteOrder: ["reference", "vibrant"],
+  paletteOrder: ["reference"],
 
   palettes: {
     reference: {
