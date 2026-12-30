@@ -28,6 +28,11 @@
 
       <div class="region-tabs" id="region-tabs" role="tablist" aria-label="Character regions"></div>
 
+      <div class="conflict-banner" id="conflict-banner" role="alert" hidden>
+        <span id="conflict-text"></span>
+        <button id="btn-apply-suggestion" type="button">Apply distinct suggestion</button>
+      </div>
+
       <div class="controls-grid">
         <label class="inline-check"><input id="chk-solo" type="checkbox" /> Solo selected region (mask proof)</label>
         <label class="inline-check"><input id="chk-invert" type="checkbox" /> Invert peach / ink</label>
@@ -44,6 +49,9 @@
         </label>
         <label><span class="lbl"><span>Speed</span><b id="val-speed">50%</b></span>
           <input id="rng-speed" type="range" min="5" max="100" value="50" />
+        </label>
+        <label class="span-2"><span class="lbl"><span>Flow direction (°)</span><b id="val-dir">90°</b></span>
+          <input id="rng-dir" type="range" min="-180" max="180" step="5" value="90" />
         </label>
 
         <div class="divider">Per-surface physics</div>

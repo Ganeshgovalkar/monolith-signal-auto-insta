@@ -1,4 +1,4 @@
-/* Reusable deterministic PRNG & organic hand-inked drawing primitives.
+/* Reusable deterministic PRNG, smooth periodic noise & organic hand-inked primitives.
    Zero Math.random() calls — every surface and pattern stays reproducible per seed. */
 
 export const TAU = Math.PI * 2;
@@ -29,7 +29,7 @@ export function drawOrganicPoly(ctx, x, y, rx, ry, rot, seed, sides = 7, wob = 0
   ctx.beginPath();
   for (let i = 0; i <= sides; i++) {
     const a = (i / sides) * TAU + rot;
-    const jitter = 0.76 + 0.42 * hash1(seed + (i % sides) * 19.37) + wob;
+    const jitter = 0.78 + 0.36 * hash1(seed + (i % sides) * 19.37) + wob;
     const px = x + Math.cos(a) * rx * jitter;
     const py = y + Math.sin(a) * ry * jitter;
     if (i === 0) ctx.moveTo(px, py);
@@ -48,4 +48,42 @@ export function drawAlmond(ctx, x, y, w, h) {
 
 export function easeInOutSine(x) {
   return -(Math.cos(Math.PI * x) - 1) / 2;
+}
+
+export function easeInOutCubic(x) {
+  const t = Math.max(0, Math.min(1, x));
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/* Smooth periodic directional progress with gentle acceleration/deceleration.
+   Derivative is (1 - accelStrength * cos(TAU * f)) > 0 everywhere for accelStrength < 1,
+   so patterns flow continuously forward with zero stops or snaps, wrapping seamlessly at u=1. */
+export function smoothEasedProgress(u, accelStrength = 0.14) {
+  const f = ((u % 1) + 1) % 1;
+  return f - (Math.min(0.45, Math.max(0, accelStrength)) / TAU) * Math.sin(TAU * f);
+}
+
+/* C-infinity periodic harmonic noise in [-1, 1] over phase ∈ [0, TAU).
+   Preserves subtle organic handmade wobble with zero sudden jumping. */
+export function smoothPeriodicNoise(phase, seed = 0) {
+  const s = seed * 0.713;
+  return (
+    Math.sin(phase + s) * 0.52 +
+    Math.sin(phase * 2 + s * 1.73 + 1.1) * 0.30 +
+    Math.sin(phase * 3 - s * 1.29 + 2.4) * 0.18
+  );
+}
+
+/* Smoothly interpolated periodic control-point noise in [-1, 1] over u ∈ [0, 1).
+   Ideal for calm hand-drawn ink boil and gentle tremor without discrete frame snaps. */
+export function smoothInterpolatedNoise(u, freq = 8, seed = 0) {
+  const N = Math.max(2, Math.round(freq));
+  const fu = (((u % 1) + 1) % 1) * N;
+  const i0 = Math.floor(fu) % N;
+  const i1 = (i0 + 1) % N;
+  const f = fu - Math.floor(fu);
+  const s = f * f * (3 - 2 * f);
+  const v0 = hash1(i0 * 37.17 + seed * 13.7) * 2 - 1;
+  const v1 = hash1(i1 * 37.17 + seed * 13.7) * 2 - 1;
+  return v0 + (v1 - v0) * s;
 }

@@ -124,6 +124,37 @@ button:hover {
   color: #fff;
 }
 
+.conflict-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: rgba(225, 70, 29, 0.22);
+  border: 1px solid #ee8e5a;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #ffe8d6;
+}
+
+.conflict-banner[hidden] {
+  display: none;
+}
+
+.conflict-banner button {
+  align-self: flex-start;
+  background: #ee8e5a;
+  border-color: #ee8e5a;
+  color: #090605;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+
+.conflict-banner button:hover {
+  background: #fff;
+  border-color: #fff;
+}
+
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

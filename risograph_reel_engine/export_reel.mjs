@@ -306,11 +306,16 @@ async function main() {
 
     const sizeMb = +(fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
     const regionsSummary = await page.evaluate(() => window.__SCENE__.getRegionsSummary());
+    const patternConflicts = await page.evaluate(() => (window.__SCENE__.getPatternConflicts ? window.__SCENE__.getPatternConflicts() : []));
+    if (patternConflicts.length > 0) {
+      console.warn(`[PATTERN CONFLICT WARNING] ${patternConflicts.length} conflict(s):`, JSON.stringify(patternConflicts));
+    }
     const result = {
       generator: 'risograph-region-engine',
       archetype: meta.archetype,
       archetypeName: meta.archetypeName,
       contourSource,
+      patternConflictsCount: patternConflicts.length,
       regionsSummary,
       seed: meta.seed,
       dnaCode: meta.dnaCode,

@@ -2,15 +2,20 @@
    Every character surface (Hat, Face/Mask, Collar/Tie, Coat/Shirt, Trousers, Accessory)
    has its own:
    - Shape mask ("evenodd" clip — zero spillover across neighbouring surfaces)
-   - Assigned pattern from 16 handmade families (modules/patterns.js)
-   - Local animation behaviour from 6 behaviours (modules/animationBehaviours.js)
+   - Visually distinct pattern family (zero similar neighbours via patternDistinctness.js)
+   - Smooth directional animation behaviour (consistent velocity, easing, seamless 15s loop)
    - Independent physics settings with global inheritance (modules/physics.js)
-   - Separate 10 FPS boiling outline & fringe animation */
+   - Smooth organic outline ripple & fringe sway */
 
-import { hash1, drawAlmond, drawOrganicPoly, TAU } from './modules/rng.js';
+import { drawAlmond, drawOrganicPoly, TAU } from './modules/rng.js';
 import { DEFAULT_GLOBAL_PHYSICS, PHYSICS_MODES } from './modules/physics.js';
 import { ANIMATION_BEHAVIOURS, computeClocks } from './modules/animationBehaviours.js';
 import { PATTERN_FAMILIES } from './modules/patterns.js';
+import {
+  REGION_FLOW_DIRECTIONS,
+  detectPatternConflicts,
+  resolveDistinctRegionAssignments,
+} from './modules/patternDistinctness.js';
 import { renderRegionSurface } from './modules/masking.js';
 import { buildProceduralCharacter } from './modules/proceduralCharacter.js';
 
@@ -42,7 +47,7 @@ const LOOP = CFG.timing.loopDurationSec || 15;
 let dna = window.buildCreatureDNA(seedInit, { palette: palOverride, music: musicOverride });
 let P = CFG.palettes[dna.paletteKey] || CFG.palettes[CFG.defaultPalette];
 let activeCharacter = buildProceduralCharacter();
-let regionConfigs = structuredClone(dna.regionConfigs);
+let regionConfigs = resolveDistinctRegionAssignments(dna.regionConfigs, CFG.regionPresets, dna.seed);
 let globalPhysics = { ...DEFAULT_GLOBAL_PHYSICS, ...(CFG.defaultGlobalPhysics || {}) };
 let soloRegionId = null;
 let selectedRegionId = 'coat_shirt';
@@ -70,10 +75,12 @@ function rebuildBackgroundCache() {
 }
 
 function drawSupernaturalEyes(clocks) {
-  const blinkCycle = clocks.t % (CFG.timing.blinkIntervalSec || 5.0);
-  const bStart = (CFG.timing.blinkIntervalSec || 5.0) - (CFG.timing.blinkDurationSec || 0.22);
+  const interval = CFG.timing.blinkIntervalSec || 5.0;
+  const dur = CFG.timing.blinkDurationSec || 0.32;
+  const blinkCycle = clocks.t % interval;
+  const bStart = interval - dur;
   const blinkScale = blinkCycle > bStart
-    ? Math.max(0.1, Math.abs(Math.cos(((blinkCycle - bStart) / (CFG.timing.blinkDurationSec || 0.22)) * Math.PI)))
+    ? Math.max(0.12, 1 - Math.sin(((blinkCycle - bStart) / dur) * Math.PI) * 0.88)
     : 1.0;
 
   if (activeCharacter.staffEye) {
@@ -136,6 +143,7 @@ function renderAtSec(rawSec) {
       motion: 'breathe',
       density: 65,
       speed: 50,
+      flowAngleDeg: REGION_FLOW_DIRECTIONS[reg.id] ?? 90,
       inverted: Boolean(reg.defaultInverted),
       outlineBoil: 3.4,
       seedOffset: i * 111,
@@ -184,7 +192,7 @@ function pause() {
 function applySeed(nextSeed, explicitPalette = undefined, explicitMusic = undefined) {
   dna = window.buildCreatureDNA(nextSeed, { palette: explicitPalette, music: explicitMusic });
   P = CFG.palettes[dna.paletteKey] || CFG.palettes[CFG.defaultPalette];
-  regionConfigs = structuredClone(dna.regionConfigs);
+  regionConfigs = resolveDistinctRegionAssignments(dna.regionConfigs, CFG.regionPresets, dna.seed);
   activeCharacter = buildProceduralCharacter();
   contourSource = 'procedural-6region';
   soloRegionId = null;
@@ -198,7 +206,6 @@ function setCustomContour(contourObj) {
   if (!contourObj || !Array.isArray(contourObj.regions) || contourObj.regions.length === 0) return;
   activeCharacter = contourObj;
   contourSource = 'cloudflare-contour';
-  // Apply Cloudflare-detected inversion hints so peach/black folk contrast pops naturally
   for (const reg of contourObj.regions) {
     if (regionConfigs[reg.id] && typeof reg.defaultInverted === 'boolean') {
       regionConfigs[reg.id].inverted = reg.defaultInverted;
@@ -211,9 +218,16 @@ function setCustomContour(contourObj) {
 function randomizeAllPatterns() {
   const nextSeed = dna.seed + 7919;
   const fresh = window.buildCreatureDNA(nextSeed, { palette: dna.paletteKey, music: dna.musicStyle });
-  regionConfigs = structuredClone(fresh.regionConfigs);
+  regionConfigs = resolveDistinctRegionAssignments(fresh.regionConfigs, CFG.regionPresets, nextSeed);
   syncHud();
   renderAtSec(lastElapsed / 1000);
+}
+
+function applyDistinctSuggestions() {
+  regionConfigs = resolveDistinctRegionAssignments(regionConfigs, CFG.regionPresets, dna.seed);
+  syncHud();
+  renderAtSec(lastElapsed / 1000);
+  return detectPatternConflicts(regionConfigs, CFG.regionPresets);
 }
 
 function cyclePalette() {
@@ -226,6 +240,10 @@ function cyclePalette() {
   renderAtSec(lastElapsed / 1000);
 }
 
+function regionLabel(id) {
+  return CFG.regionPresets?.[id]?.label || id;
+}
+
 function getRegionsSummary() {
   return (activeCharacter.regions || []).map((r) => {
     const rc = regionConfigs[r.id] || {};
@@ -235,6 +253,7 @@ function getRegionsSummary() {
       areaRatio: r.areaRatio,
       pattern: rc.pattern,
       motion: rc.motion,
+      flowAngleDeg: rc.flowAngleDeg ?? REGION_FLOW_DIRECTIONS[r.id] ?? 90,
       inverted: Boolean(rc.inverted),
       physicsMode: rc.physics?.inheritGlobal ? `global:${globalPhysics.mode}` : rc.physics?.mode,
     };
@@ -249,11 +268,15 @@ const els = {
   btnPalette: document.getElementById('btn-palette'),
   dnaBadge: document.getElementById('dna-badge'),
   regionTabs: document.getElementById('region-tabs'),
+  conflictBanner: document.getElementById('conflict-banner'),
+  conflictText: document.getElementById('conflict-text'),
+  btnApplySuggestion: document.getElementById('btn-apply-suggestion'),
   chkSolo: document.getElementById('chk-solo'),
   selPattern: document.getElementById('sel-pattern'),
   selMotion: document.getElementById('sel-motion'),
   rngDensity: document.getElementById('rng-density'),
   rngSpeed: document.getElementById('rng-speed'),
+  rngDir: document.getElementById('rng-dir'),
   chkInvert: document.getElementById('chk-invert'),
   chkInherit: document.getElementById('chk-inherit'),
   selPhysics: document.getElementById('sel-physics'),
@@ -264,6 +287,7 @@ const els = {
   rngBounce: document.getElementById('rng-bounce'),
   valDensity: document.getElementById('val-density'),
   valSpeed: document.getElementById('val-speed'),
+  valDir: document.getElementById('val-dir'),
   valVel: document.getElementById('val-vel'),
   valGrav: document.getElementById('val-grav'),
   valFric: document.getElementById('val-fric'),
@@ -295,6 +319,23 @@ function populateSelects() {
   }
 }
 
+function syncConflictBanner() {
+  if (!els.conflictBanner || !els.conflictText) return;
+  const conflicts = detectPatternConflicts(regionConfigs, CFG.regionPresets);
+  if (conflicts.length === 0) {
+    els.conflictBanner.hidden = true;
+    els.conflictText.textContent = '';
+    return;
+  }
+  const c = conflicts[0];
+  const more = conflicts.length > 1 ? ` (+${conflicts.length - 1} more)` : '';
+  const tag = c.isNeighbor ? 'Similar neighbours' : 'Duplicate pattern';
+  els.conflictText.textContent =
+    `${tag}: ${regionLabel(c.regionA)} (${c.patternA}) ↔ ${regionLabel(c.regionB)} (${c.patternB})${more}. ` +
+    `Suggest ${regionLabel(c.suggestedRegion)} → ${c.suggestedPattern}.`;
+  els.conflictBanner.hidden = false;
+}
+
 function syncHud() {
   populateSelects();
   if (els.btnPlay) {
@@ -323,14 +364,18 @@ function syncHud() {
     }
   }
 
+  syncConflictBanner();
+
   const rc = regionConfigs[selectedRegionId];
   if (!rc) return;
   const pSrc = rc.physics?.inheritGlobal ? globalPhysics : rc.physics;
+  const dirDeg = Number.isFinite(Number(rc.flowAngleDeg)) ? Math.round(Number(rc.flowAngleDeg)) : (REGION_FLOW_DIRECTIONS[selectedRegionId] ?? 90);
   if (els.chkSolo) els.chkSolo.checked = soloRegionId === selectedRegionId;
   if (els.selPattern) els.selPattern.value = rc.pattern;
   if (els.selMotion) els.selMotion.value = rc.motion;
   if (els.rngDensity) { els.rngDensity.value = rc.density; els.valDensity.textContent = `${rc.density}%`; }
   if (els.rngSpeed) { els.rngSpeed.value = rc.speed; els.valSpeed.textContent = `${rc.speed}%`; }
+  if (els.rngDir) { els.rngDir.value = dirDeg; els.valDir.textContent = `${dirDeg}°`; }
   if (els.chkInvert) els.chkInvert.checked = Boolean(rc.inverted);
   if (els.chkInherit) els.chkInherit.checked = Boolean(rc.physics?.inheritGlobal);
   if (els.selPhysics) els.selPhysics.value = pSrc.mode;
@@ -363,6 +408,7 @@ function wireControls() {
   els.btnNew?.addEventListener('click', () => applySeed(dna.seed + 7919));
   els.btnRandPat?.addEventListener('click', randomizeAllPatterns);
   els.btnPalette?.addEventListener('click', cyclePalette);
+  els.btnApplySuggestion?.addEventListener('click', applyDistinctSuggestions);
 
   els.chkSolo?.addEventListener('change', (e) => {
     soloRegionId = e.target.checked ? selectedRegionId : null;
@@ -372,6 +418,7 @@ function wireControls() {
   els.selMotion?.addEventListener('change', (e) => updateSelectedRegion((rc) => { rc.motion = e.target.value; }));
   els.rngDensity?.addEventListener('input', (e) => updateSelectedRegion((rc) => { rc.density = Number(e.target.value); }));
   els.rngSpeed?.addEventListener('input', (e) => updateSelectedRegion((rc) => { rc.speed = Number(e.target.value); }));
+  els.rngDir?.addEventListener('input', (e) => updateSelectedRegion((rc) => { rc.flowAngleDeg = Number(e.target.value); }));
   els.chkInvert?.addEventListener('change', (e) => updateSelectedRegion((rc) => { rc.inverted = e.target.checked; }));
   els.chkInherit?.addEventListener('change', (e) => updateSelectedRegion((rc) => { rc.physics.inheritGlobal = e.target.checked; }));
   els.selPhysics?.addEventListener('change', (e) => updatePhysicsField('mode', e.target.value));
@@ -431,8 +478,18 @@ window.__SCENE__ = {
     renderAtSec(lastElapsed / 1000);
   },
   randomizePatterns: randomizeAllPatterns,
+  getPatternConflicts: () => detectPatternConflicts(regionConfigs, CFG.regionPresets),
+  applyDistinctSuggestions,
   getRegionsSummary,
-  getMeta: () => ({ ...dna, contourSource, regionsSummary: getRegionsSummary() }),
+  getMeta: () => {
+    const conflicts = detectPatternConflicts(regionConfigs, CFG.regionPresets);
+    return {
+      ...dna,
+      contourSource,
+      patternConflictsCount: conflicts.length,
+      regionsSummary: getRegionsSummary(),
+    };
+  },
 };
 
 wireControls();

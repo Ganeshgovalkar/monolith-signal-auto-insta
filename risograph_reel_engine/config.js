@@ -1,8 +1,9 @@
 /* Locked @monolith_signal Configuration — Exact Taking Tiger Mountain (DhY2tJgBmhI)
    Modular 6-Region Surface Engine:
    - 16 handmade pattern families (modules/patterns.js)
-   - 6 local animation behaviours (modules/animationBehaviours.js)
-   - 7 per-surface physics modes with global inheritance (modules/physics.js)
+   - Smooth directional animation behaviours (modules/animationBehaviours.js)
+   - 7 smooth per-surface physics modes with global inheritance (modules/physics.js)
+   - Neighbour pattern distinctness enforcement (modules/patternDistinctness.js)
    - Strict vermilion-black-peach default (vibrant cobalt/turquoise toggle via P) */
 window.SCENE_CONFIG = {
   canvas: {
@@ -51,7 +52,7 @@ window.SCENE_CONFIG = {
     scratchFps: 6,
     outlineFps: 10,
     blinkIntervalSec: 5.0,
-    blinkDurationSec: 0.22,
+    blinkDurationSec: 0.32,
   },
 
   density: {
@@ -67,13 +68,14 @@ window.SCENE_CONFIG = {
     bounce: 65,
   },
 
-  // Curated harmonious pattern/behaviour/physics pools per body surface
+  // Curated harmonious pattern/behaviour/physics/flow pools per body surface
   regionPresets: {
     hat: {
       label: "Hat / Crown",
       patterns: ["spots", "grain", "rings", "sunbursts", "spirals"],
-      motions: ["jitter", "breathe", "morph", "rotate"],
+      motions: ["breathe", "morph", "rotate", "jitter"],
       physicsModes: ["float", "orbit", "vortex"],
+      flowAngleDeg: -90,
       density: 62,
       speed: 45,
       defaultInverted: true,
@@ -81,8 +83,9 @@ window.SCENE_CONFIG = {
     face_mask: {
       label: "Face / Mask",
       patterns: ["cells", "grain", "spirals", "rings", "eyes"],
-      motions: ["breathe", "morph", "jitter"],
+      motions: ["breathe", "morph", "flow"],
       physicsModes: ["float", "attract", "orbit"],
+      flowAngleDeg: -35,
       density: 54,
       speed: 40,
       defaultInverted: false,
@@ -90,8 +93,9 @@ window.SCENE_CONFIG = {
     collar_tie: {
       label: "Collar / Tie",
       patterns: ["fringe", "zigzag", "rosettes", "hatch", "scales"],
-      motions: ["jitter", "breathe", "flow", "morph"],
+      motions: ["flow", "breathe", "morph", "jitter"],
       physicsModes: ["float", "bounce", "repel"],
+      flowAngleDeg: 0,
       density: 74,
       speed: 55,
       defaultInverted: true,
@@ -101,6 +105,7 @@ window.SCENE_CONFIG = {
       patterns: ["spots", "waves", "stripes", "scales", "eyes", "cells"],
       motions: ["flow", "breathe", "morph"],
       physicsModes: ["gravity", "float", "vortex", "bounce"],
+      flowAngleDeg: 90,
       density: 70,
       speed: 52,
       defaultInverted: false,
@@ -108,8 +113,9 @@ window.SCENE_CONFIG = {
     trousers: {
       label: "Trousers",
       patterns: ["checks", "hatch", "stripes", "zigzag"],
-      motions: ["flow", "morph", "jitter"],
+      motions: ["flow", "morph", "breathe"],
       physicsModes: ["gravity", "bounce", "float"],
+      flowAngleDeg: 128,
       density: 66,
       speed: 56,
       defaultInverted: false,
@@ -117,8 +123,9 @@ window.SCENE_CONFIG = {
     accessory: {
       label: "Accessory",
       patterns: ["spirals", "sunbursts", "leaves", "rings", "hatch", "scales"],
-      motions: ["rotate", "morph", "jitter", "breathe"],
+      motions: ["rotate", "morph", "flow", "breathe"],
       physicsModes: ["orbit", "vortex", "repel", "float"],
+      flowAngleDeg: -75,
       density: 68,
       speed: 58,
       defaultInverted: false,

@@ -2,14 +2,15 @@
    Enforces:
    - Strictly isolated "evenodd" mask clipping (patterns never spill onto neighbours)
    - Local surface coordinate transform (pattern follows its region when transformed)
-   - Per-region independent physics, pattern, animation behaviour & outline boil */
+   - Smooth, directional organic outline ripple & drifting drypoint scratches
+     (zero chaotic discrete frame-jumping, exact seamless 15s looping) */
 
-import { hash1, TAU } from './rng.js';
+import { hash1, TAU, smoothPeriodicNoise } from './rng.js';
 import { resolveSurfacePhysics } from './physics.js';
 import { computeBehaviourState } from './animationBehaviours.js';
 import { PATTERN_REGISTRY } from './patterns.js';
 
-function strokeBoilingLoops(ctx, loops, color, lineWidth, amp, offX, offY, stepSeed) {
+function strokeSmoothLoops(ctx, loops, color, lineWidth, amp, offX, offY, phase) {
   if (!loops || loops.length === 0) return;
   ctx.save();
   ctx.strokeStyle = color;
@@ -21,8 +22,10 @@ function strokeBoilingLoops(ctx, loops, color, lineWidth, amp, offX, offY, stepS
     if (lp.length < 3) continue;
     ctx.beginPath();
     for (let i = 0; i < lp.length; i++) {
-      const jx = (hash1(i * 13.7 + l * 97 + stepSeed * 5.3) - 0.5) * amp;
-      const jy = (hash1(i * 19.3 + l * 53 + stepSeed * 7.9) - 0.5) * amp;
+      // Smooth continuous harmonic contour boil (organic handmade edge, zero random snapping)
+      const pArg = phase + i * 0.48 + l * 1.9;
+      const jx = smoothPeriodicNoise(pArg, i * 2.1 + l * 17) * amp * 0.52;
+      const jy = smoothPeriodicNoise(pArg + 1.57, i * 3.7 + l * 29) * amp * 0.52;
       const px = lp[i][0] + offX + jx;
       const py = lp[i][1] + offY + jy;
       if (i === 0) ctx.moveTo(px, py);
@@ -34,17 +37,28 @@ function strokeBoilingLoops(ctx, loops, color, lineWidth, amp, offX, offY, stepS
   ctx.restore();
 }
 
-function drawRegionScratches(ctx, w, h, seed, scratchStep, color, count = 28) {
+function drawSmoothRegionScratches(ctx, w, h, seed, beh, color, count = 26) {
+  const pad = 28;
+  const spanW = w + pad * 2;
+  const spanH = h + pad * 2;
+  const ix = Math.abs(beh.dirX) >= 0.22 ? Math.sign(beh.dirX) : 0;
+  const iy = Math.abs(beh.dirY) >= 0.22 ? Math.sign(beh.dirY) : 0;
+  const driftX = beh.easedU * (ix === 0 && iy === 0 ? 0 : ix) * spanW;
+  const driftY = beh.easedU * (ix === 0 && iy === 0 ? 1 : iy) * spanH;
+
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineCap = 'round';
   for (let i = 0; i < count; i++) {
-    if (hash1(i * 17.3 + scratchStep * 11.1 + seed) < 0.34) continue;
-    const x = hash1(i * 5.9 + seed) * w + (hash1(i * 3.1 + scratchStep * 7.3) - 0.5) * 18;
-    const y = hash1(i * 8.3 + seed) * h + (hash1(i * 9.7 + scratchStep * 5.9) - 0.5) * 18;
-    const ang = hash1(i * 13.3 + seed) * TAU + (hash1(scratchStep + i) - 0.5) * 0.7;
-    const len = 10 + hash1(i * 4.7 + seed) * 22;
-    ctx.lineWidth = 1.6 + hash1(i * 2.1 + seed) * 1.4;
+    const rawX = hash1(i * 5.9 + seed) * spanW - pad + driftX;
+    const rawY = hash1(i * 8.3 + seed) * spanH - pad + driftY;
+    const x = (((rawX + pad) % spanW) + spanW) % spanW - pad;
+    const y = (((rawY + pad) % spanH) + spanH) % spanH - pad;
+    const ang = hash1(i * 13.3 + seed) * TAU + smoothPeriodicNoise(beh.revealPhase + i * 0.4, seed) * 0.14;
+    const len = 10 + hash1(i * 4.7 + seed) * 18;
+    // Calm breathing visibility instead of flashing on/off randomly
+    ctx.globalAlpha = 0.42 + 0.36 * (0.5 + 0.5 * Math.sin(beh.revealPhase + i * 0.9));
+    ctx.lineWidth = 1.4 + hash1(i * 2.1 + seed) * 1.1;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
@@ -69,7 +83,6 @@ export function renderRegionSurface(ctx, region, regionCfg, globalPhysics, clock
   const beh = computeBehaviourState(regionCfg, clocks, opts.loopSec || 15);
   const seed = (Number(opts.seed || 20261230) + Number(regionCfg.seedOffset || 0)) >>> 0;
 
-  // Optional subtle local region transform (patterns ALWAYS move inside the surface's coordinate space!)
   const tx = Number(regionCfg.tx || 0);
   const ty = Number(regionCfg.ty || 0);
   const rotDeg = Number(regionCfg.rotDeg || 0);
@@ -112,21 +125,23 @@ export function renderRegionSurface(ctx, region, regionCfg, globalPhysics, clock
     palette,
   });
 
-  // Subtle independent 6 FPS drypoint scratch marks on primary garment surfaces
-  if (regionCfg.scratchesOverlay !== false && region.id === 'coat_shirt' && regionCfg.pattern !== 'hatch') {
-    drawRegionScratches(ctx, w, h, seed + 713, clocks.scratchStep, markColor, 42);
+  // Subtle smoothly drifting drypoint marks on coat_shirt (skip on linear/fine textures)
+  const skipScratches = regionCfg.pattern === 'hatch' || regionCfg.pattern === 'fringe' || regionCfg.pattern === 'grain';
+  if (regionCfg.scratchesOverlay !== false && region.id === 'coat_shirt' && !skipScratches) {
+    drawSmoothRegionScratches(ctx, w, h, seed + 713, beh, markColor, 26);
   }
   ctx.restore();
 
-  // 3. Separate 10 FPS hand-inked outline animation (+ subtle peach registration ghost on coat/hat)
+  // 3. Separate smooth hand-inked outline ripple (+ subtle 1-cycle peach registration orbit)
   const boilAmt = Number(regionCfg.outlineBoil ?? 3.6);
+  const outlinePhase = clocks.outlinePhase ?? clocks.loopU * TAU;
   if (boilAmt > 0 && region.outlineLoops && region.outlineLoops.length > 0) {
     if (region.id === 'coat_shirt' || region.id === 'accessory') {
-      const gx = Math.cos(clocks.loopU * TAU) * 3.0;
-      const gy = Math.sin(clocks.loopU * TAU) * 2.2;
-      strokeBoilingLoops(ctx, region.outlineLoops, palette.peach, 2.8, boilAmt * 0.85, gx, gy, clocks.outlineStep + 31);
+      const gx = Math.cos(outlinePhase) * 2.8;
+      const gy = Math.sin(outlinePhase) * 2.0;
+      strokeSmoothLoops(ctx, region.outlineLoops, palette.peach, 2.8, boilAmt * 0.72, gx, gy, outlinePhase + 0.9);
     }
-    strokeBoilingLoops(
+    strokeSmoothLoops(
       ctx,
       region.outlineLoops,
       palette.ink,
@@ -134,7 +149,7 @@ export function renderRegionSurface(ctx, region, regionCfg, globalPhysics, clock
       boilAmt,
       0,
       0,
-      clocks.outlineStep
+      outlinePhase
     );
   } else {
     ctx.strokeStyle = palette.ink;
@@ -143,14 +158,14 @@ export function renderRegionSurface(ctx, region, regionCfg, globalPhysics, clock
     ctx.stroke(path2d);
   }
 
-  // 4. Shaggy perimeter fringe strokes (for outer cloak edges)
+  // 4. Smoothly swaying shaggy perimeter fringe strokes
   if (region.fringeEdges && region.fringeEdges.length > 0) {
     ctx.strokeStyle = palette.ink;
     ctx.lineCap = 'round';
     for (let i = 0; i < region.fringeEdges.length; i++) {
       const f = region.fringeEdges[i];
       const len = 10 + (i % 4) * 3.5;
-      const sway = Math.sin(clocks.loopU * TAU * 2 + i * 0.7) * 2.2;
+      const sway = Math.sin(outlinePhase + i * 0.55) * 2.4;
       ctx.lineWidth = 2.6 + (i % 3) * 0.85;
       ctx.beginPath();
       ctx.moveTo(f.x - f.nx * 2, f.y - f.ny * 2);
