@@ -1,6 +1,9 @@
-/* Locked @monolith_signal Configuration — Exact Taking Tiger Mountain (localhost:8777)
-   Strictly 2 palettes (Reference Risograph & Monolith Vibrant), zero neon confetti,
-   zero forced floor, full-bleed 9:16 portrait fill, 15s seamless loop. */
+/* Locked @monolith_signal Configuration — Exact Taking Tiger Mountain (DhY2tJgBmhI)
+   Modular 6-Region Surface Engine:
+   - 16 handmade pattern families (modules/patterns.js)
+   - 6 local animation behaviours (modules/animationBehaviours.js)
+   - 7 per-surface physics modes with global inheritance (modules/physics.js)
+   - Strict vermilion-black-peach default (vibrant cobalt/turquoise toggle via P) */
 window.SCENE_CONFIG = {
   canvas: {
     width: 1080,
@@ -45,31 +48,81 @@ window.SCENE_CONFIG = {
   timing: {
     loopDurationSec: 15,
     boilFps: 8,
-    figureBreatheSec: 15,
+    scratchFps: 6,
+    outlineFps: 10,
     blinkIntervalSec: 5.0,
     blinkDurationSec: 0.22,
-    eyeTrackPeriodSec: 15,
-  },
-
-  motion: {
-    coatFlowSpeedY: 42,           // px/sec downward drift (15s * 42 = 630 = 21 * 30 rowStep -> exact seamless loop!)
-    coatWaveAmpX: 5.5,
-    coatWaveFreq: 0.011,
-    pantsWaveAmp: 8,
-    scarfBoilAmp: 2.8,
-    hatDotBoilAmp: 2.0,
-    figureSwayRad: 0.0022,
-    figureSwayPx: 2.2,
-    staffEyeDriftPx: 5.5,
   },
 
   density: {
     bgGrainCount: 12000,
-    coatColStep: 33,
-    coatRowStep: 30,
-    hatDotCount: 240,
-    stitchStepX: 30,
-    stitchStepY: 22,
+  },
+
+  defaultGlobalPhysics: {
+    mode: "float",
+    velocity: 42,
+    gravity: 25,
+    friction: 20,
+    turbulence: 22,
+    bounce: 65,
+  },
+
+  // Curated harmonious pattern/behaviour/physics pools per body surface
+  regionPresets: {
+    hat: {
+      label: "Hat / Crown",
+      patterns: ["spots", "grain", "rings", "sunbursts", "spirals"],
+      motions: ["jitter", "breathe", "morph", "rotate"],
+      physicsModes: ["float", "orbit", "vortex"],
+      density: 62,
+      speed: 45,
+      defaultInverted: true,
+    },
+    face_mask: {
+      label: "Face / Mask",
+      patterns: ["cells", "grain", "spirals", "rings", "eyes"],
+      motions: ["breathe", "morph", "jitter"],
+      physicsModes: ["float", "attract", "orbit"],
+      density: 54,
+      speed: 40,
+      defaultInverted: false,
+    },
+    collar_tie: {
+      label: "Collar / Tie",
+      patterns: ["fringe", "zigzag", "rosettes", "hatch", "scales"],
+      motions: ["jitter", "breathe", "flow", "morph"],
+      physicsModes: ["float", "bounce", "repel"],
+      density: 74,
+      speed: 55,
+      defaultInverted: true,
+    },
+    coat_shirt: {
+      label: "Coat / Shirt",
+      patterns: ["spots", "waves", "stripes", "scales", "eyes", "cells"],
+      motions: ["flow", "breathe", "morph"],
+      physicsModes: ["gravity", "float", "vortex", "bounce"],
+      density: 70,
+      speed: 52,
+      defaultInverted: false,
+    },
+    trousers: {
+      label: "Trousers",
+      patterns: ["checks", "hatch", "stripes", "zigzag"],
+      motions: ["flow", "morph", "jitter"],
+      physicsModes: ["gravity", "bounce", "float"],
+      density: 66,
+      speed: 56,
+      defaultInverted: false,
+    },
+    accessory: {
+      label: "Accessory",
+      patterns: ["spirals", "sunbursts", "leaves", "rings", "hatch", "scales"],
+      motions: ["rotate", "morph", "jitter", "breathe"],
+      physicsModes: ["orbit", "vortex", "repel", "float"],
+      density: 68,
+      speed: 58,
+      defaultInverted: false,
+    },
   },
 
   musicStyles: [

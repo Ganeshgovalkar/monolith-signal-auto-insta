@@ -80,6 +80,7 @@ function parseArgs(argv) {
     out: null,
     cover: null,
     qaStrip: null,
+    regionProof: null,
     manifest: null,
     gallery: null,
   };
@@ -95,6 +96,7 @@ function parseArgs(argv) {
     else if (a === '--out') opts.out = next();
     else if (a === '--cover') opts.cover = next();
     else if (a === '--qa-strip') opts.qaStrip = next();
+    else if (a === '--region-proof') opts.regionProof = next();
     else if (a === '--manifest') opts.manifest = next();
     else if (a === '--gallery') opts.gallery = next();
   }
@@ -104,6 +106,7 @@ function parseArgs(argv) {
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
 };
@@ -230,6 +233,22 @@ async function main() {
       }
     }
 
+    if (opts.regionProof) {
+      const regions = await page.evaluate(() => window.__SCENE__.getRegionsSummary());
+      const proofFrames = [];
+      await page.evaluate(() => window.__SCENE__.seek(2.4));
+      for (const r of regions) {
+        await page.evaluate((rid) => window.__SCENE__.setSoloRegion(rid), r.id);
+        const png = await page.screenshot({ type: 'png', omitBackground: false });
+        proofFrames.push({ b64: png.toString('base64'), label: `${r.label} · ${r.pattern} (${r.physicsMode})` });
+      }
+      await page.evaluate(() => window.__SCENE__.setSoloRegion(null));
+      const fullPng = await page.screenshot({ type: 'png', omitBackground: false });
+      proofFrames.push({ b64: fullPng.toString('base64'), label: `Full Composite (${regions.length} regions)` });
+      await buildContactSheet(page, proofFrames, path.resolve(process.cwd(), opts.regionProof), 4);
+      console.log(`REGION PROOF SAVED: ${path.resolve(process.cwd(), opts.regionProof)}`);
+    }
+
     const ffmpegBin = locateFFmpeg();
     const outPath = path.resolve(process.cwd(), opts.out || path.join(__dirname, 'exports', `riso_${meta.seed}_1080x1920.mp4`));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -286,11 +305,13 @@ async function main() {
     }
 
     const sizeMb = +(fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
+    const regionsSummary = await page.evaluate(() => window.__SCENE__.getRegionsSummary());
     const result = {
-      generator: 'risograph-creature-dna',
+      generator: 'risograph-region-engine',
       archetype: meta.archetype,
       archetypeName: meta.archetypeName,
       contourSource,
+      regionsSummary,
       seed: meta.seed,
       dnaCode: meta.dnaCode,
       genes: meta.genes,

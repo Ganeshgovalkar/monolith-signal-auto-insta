@@ -1,27 +1,26 @@
-# `@monolith_signal` Locked Visual & Audio Style Guide
+# `@monolith_signal` Locked Visual, Region-Mask & Audio Style Guide
 
-Pure-code HTML5 Canvas 2D *Taking Tiger Mountain* (`ref_recreation` / `localhost:8777`) risograph engine in the style of **dark psychedelic folk art, neo-expressionist illustration, and experimental punk screen printing** (`1080×1920`, `30 FPS`, `15s` seamless loop, zero raster pixels drawn, zero forced floor).
+Pure-code modular HTML5 Canvas 2D *Taking Tiger Mountain* (`DhY2tJgBmhI` / `localhost:8777`) engine in the style of **dark psychedelic folk art, neo-expressionist illustration, and experimental punk screen printing** (`1080×1920`, `30 FPS`, `15s` seamless loop, zero raster pixels drawn, zero animals/creatures, zero forced floor).
 
-## 1. Locked Palette (Default Vermilion Orange + Black + Peach)
-- **`reference` (Default — Daily Automated Runs):**
-  - Backdrop: `#e1461d` (striking vermilion orange; grain light `255,198,152`, dark `120,22,5`)
-  - Primary Ink: `#090605` (pitch black)
-  - Print Accent: `#ee8e5a` (warm peach, shadow `#d97542`)
-  - Supernatural Occult Eye: `#d984c0` sclera / `#4a273d` iris
-  - Peeking Face Eyes: `#bab2f2` (pale orchid/periwinkle)
-- **`vibrant` (Manual Toggle via `P` or `?palette=vibrant`):**
-  - Backdrop: `#16235c`, ink `#0a0f29`, accent `#00c9c0` / `#1b8ef2`, eye `#ff3e8a` / `#4b1d7f`, face eyes `#ffd426`.
+## 1. Per-Region Surface Architecture (Zero Spillover!)
+Every character is partitioned into **6 separately addressable, non-overlapping masked surfaces**:
+1. `hat` (Hat / Crown — default peach base + dark marks)
+2. `face_mask` (Face / Mask — independent oval/hood surface)
+3. `collar_tie` (Collar / Scarf / Tie — default peach base + dark marks)
+4. `coat_shirt` (Coat / Shirt / Sleeves — primary garment + drypoint scratches + shaggy fringe)
+5. `trousers` (Trousers / Lower Hem — bleeds off bottom edge, never a floor bar)
+6. `accessory` (Staff / Lantern / Key / Blade / Prop)
 
-## 2. Exact 4 Print Patterns (Zero Neon Confetti, Zero Side-Ferns, Zero Forced Floor)
-1. **Flowing Draped Coat Blotches (`bodyPath`):** Vertical columns (`33px` col, `30px` row, 80% `peach` / 20% `peachShadow` on `ink`) flowing downward at `42 px/s` seamlessly over `15s`, plus shaggy hand-inked `ink` perimeter fringe strokes.
-2. **Inverted Speckled Witch Hat / Mask / Crown (`hatPath`):** Upper peach components (`<= 42%` height) filled `peach` with boiling `ink` flecks (`8 FPS`, `±2px`) and crisp `2.6px` `ink` outline.
-3. **Boiling Knitted Scarf / Patterned Clothing / Props (`knitPath`):** Lower peach components (`> 42%` height) filled `peach` with dense short `ink` hatch lines boiling in place (`8 FPS`, `±2.8px`).
-4. **Optional Warped Trouser/Lower-Hem Checkerboard (`checkerPath`):** Shown inside the lower robe on even seeds only (never a horizontal floor bar), sliding diagonally down-left seamlessly over `15s`.
+Each surface clips strictly with `"evenodd"`, transforms in local surface coordinates around its pivot, runs its own pattern + animation behaviour + physics (or inherits global physics), and strokes its own `10 FPS` boiling outline.
 
-## 3. Subject & Cloudflare Tracing Direction
-- **36 distinct strange, mysterious folkloric characters** featuring exaggerated silhouettes, unusual masks, witch-like hats, supernatural eyes, patterned clothing, and surreal accessories (zero animals/creatures).
-- Generated via Cloudflare Workers AI `@cf/black-forest-labs/flux-2-klein-4b` (`576×1024` native 9:16), segmented directly from vermilion orange background (`bgDist`), pitch black (`lum < 92`), warm peach (split into upper `hatMask` / lower `knitMask`), and supernatural eyes, traced into pure SVG polygons (Marching Squares + 2-pass Chaikin smoothing), and immediately discarded.
-- **Full-bleed 9:16 frame fill:** Figures span ~94–99% vertical height with lower robes bleeding off the bottom edge.
+## 2. Reusable Modules (`risograph_reel_engine/modules/`)
+- `rng.js` — deterministic seeded PRNG & organic hand-inked polygons
+- `physics.js` — 7 per-surface physics modes (`float`, `gravity`, `orbit`, `repel`, `attract`, `bounce`, `vortex`) + global inheritance & exact seamless loop wrapping
+- `animationBehaviours.js` — 6 behaviours (`breathe`, `flow`, `reveal`, `jitter`, `rotate`, `morph`) + independent clocks (`8 FPS` boil, `6 FPS` scratch, `10 FPS` outline)
+- `patterns.js` — all 16 handmade folk patterns (`spots`, `cells`, `waves`, `hatch`, `grain`, `checks`, `eyes`, `fringe`, `scales`, `spirals`, `sunbursts`, `zigzag`, `rosettes`, `rings`, `stripes`, `leaves`)
+- `masking.js` — reusable clipped `renderRegionSurface` renderer
+- `proceduralCharacter.js` — standalone 6-region offline/preview character
 
-## 4. Audio (6 Seed-Mutated Animation-Matched Genres)
-`mycelial_dub` (80 BPM) · `nocturne_kalimba` (88 BPM) · `velvet_acid_arp` (96 BPM) · `abyssal_handpan` (72 BPM) · `ritual_poly` (84 BPM) · `lofi_organ_trance` (76 BPM) — 48 kHz stereo, mastered `-14.5 dB` RMS / `< -1.5 dB` peak.
+## 3. Locked Palette & Audio
+- Default **`reference`**: `#e1461d` vermilion orange, `#090605` pitch black, `#ee8e5a` / `#d97542` warm peach, `#d984c0` / `#4a273d` occult eye, `#bab2f2` hood eyes. Manual toggle **`vibrant`** via `P` or `?palette=vibrant`.
+- 6 seed-mutated stereo music genres (`mycelial_dub`, `nocturne_kalimba`, `velvet_acid_arp`, `abyssal_handpan`, `ritual_poly`, `lofi_organ_trance`), mastered `-14.5 dB` RMS / `< -1.5 dB` peak.

@@ -127,6 +127,54 @@
     const dnaCode = `${initials}-${(hash32(numSeed) % 9999).toString().padStart(4, "0")}`;
     const caption = `${arch.line1}\n${arch.line2}\n\n${HASHTAGS}`;
 
+    // Build distinct per-region surface configs (guarantees >=5 unique patterns across the 6 regions!)
+    const regionOrder = ["coat_shirt", "trousers", "collar_tie", "face_mask", "hat", "accessory"];
+    const presets = cfg.regionPresets || {};
+    const usedPatterns = new Set();
+    const regionConfigs = {};
+    for (let i = 0; i < regionOrder.length; i++) {
+      const rid = regionOrder[i];
+      const rp = presets[rid] || {
+        patterns: ["spots", "waves", "hatch", "checks"],
+        motions: ["flow", "breathe", "jitter"],
+        physicsModes: ["float", "gravity", "orbit"],
+        density: 65,
+        speed: 50,
+        defaultInverted: false,
+      };
+      const avail = rp.patterns.filter((p) => !usedPatterns.has(p));
+      const patPool = avail.length > 0 ? avail : rp.patterns;
+      const pattern = patPool[Math.floor(rng() * patPool.length) % patPool.length];
+      usedPatterns.add(pattern);
+
+      const motion = rp.motions[Math.floor(rng() * rp.motions.length) % rp.motions.length];
+      const pMode = rp.physicsModes[Math.floor(rng() * rp.physicsModes.length) % rp.physicsModes.length];
+      const inheritGlobal = i >= 4 ? true : false; // demonstrate both independent & inherited physics!
+
+      regionConfigs[rid] = {
+        pattern,
+        motion,
+        density: Math.round(rp.density + (rng() - 0.5) * 16),
+        speed: Math.round(rp.speed + (rng() - 0.5) * 18),
+        seedOffset: (i + 1) * 131 + (hash32(numSeed + i * 17) % 97),
+        inverted: Boolean(rp.defaultInverted),
+        outlineBoil: rid === "coat_shirt" ? 4.0 : 3.2,
+        scratchesOverlay: rid === "coat_shirt",
+        tx: 0,
+        ty: 0,
+        rotDeg: 0,
+        physics: {
+          inheritGlobal,
+          mode: pMode,
+          velocity: Math.round(30 + rng() * 55),
+          gravity: Math.round((pMode === "gravity" ? 45 : 15) + (rng() - 0.5) * 35),
+          friction: Math.round(12 + rng() * 28),
+          turbulence: Math.round(16 + rng() * 34),
+          bounce: Math.round(50 + rng() * 35),
+        },
+      };
+    }
+
     const cfPrompt =
       `Original vertical 9:16 illustration in the style of dark psychedelic folk art, neo-expressionist illustration, and experimental punk screen printing. ` +
       `Striking strictly flat solid unshaded vermilion orange (#E1461D) background with zero glow and zero halo behind the character, ` +
@@ -147,6 +195,7 @@
       bpm: musicPick.bpm,
       caption,
       cfPrompt,
+      regionConfigs,
       totalCombos: ARCHETYPES.length * 6,
     };
   }

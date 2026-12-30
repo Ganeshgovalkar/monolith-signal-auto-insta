@@ -1,25 +1,78 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Monolith Signal · Unlimited Procedural Risograph Creature Engine</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monolith Signal — Region Pattern Surface Studio</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <main class="viewport">
-    <div class="stage" aria-label="Procedural biomimetic risograph spirit animation">
+    <div class="stage" aria-label="Animated 9:16 region-based risograph character canvas">
       <canvas id="scene" width="1080" height="1920"></canvas>
     </div>
-    <nav class="hud" aria-label="Animation controls">
-      <button id="btn-play" type="button" aria-pressed="false">Pause</button>
-      <button id="btn-new" type="button">New Creature (N)</button>
-      <button id="btn-palette" type="button">Palette: Turquoise</button>
-      <span class="dna-badge" id="dna-badge">DNA #—</span>
-    </nav>
+
+    <aside class="inspector" aria-label="Per-region surface pattern and physics controls">
+      <header class="insp-head">
+        <div>
+          <h1>Surface Regions</h1>
+          <span class="badge" id="dna-badge" aria-live="polite">Loading…</span>
+        </div>
+        <div class="top-actions">
+          <button id="btn-play" type="button" aria-pressed="false">Pause</button>
+          <button id="btn-new" type="button">New Figure</button>
+          <button id="btn-rand-patterns" type="button">Shuffle Patterns</button>
+          <button id="btn-palette" type="button">Palette</button>
+        </div>
+      </header>
+
+      <div class="region-tabs" id="region-tabs" role="tablist" aria-label="Character regions"></div>
+
+      <div class="controls-grid">
+        <label class="inline-check"><input id="chk-solo" type="checkbox" /> Solo selected region (mask proof)</label>
+        <label class="inline-check"><input id="chk-invert" type="checkbox" /> Invert peach / ink</label>
+
+        <label>Pattern family (16)
+          <select id="sel-pattern"></select>
+        </label>
+        <label>Animation behaviour (6)
+          <select id="sel-motion"></select>
+        </label>
+
+        <label><span class="lbl"><span>Density</span><b id="val-density">65%</b></span>
+          <input id="rng-density" type="range" min="15" max="100" value="65" />
+        </label>
+        <label><span class="lbl"><span>Speed</span><b id="val-speed">50%</b></span>
+          <input id="rng-speed" type="range" min="5" max="100" value="50" />
+        </label>
+
+        <div class="divider">Per-surface physics</div>
+        <label class="inline-check span-2"><input id="chk-inherit" type="checkbox" /> Inherit global physics settings</label>
+        <label class="span-2">Physics mode (7)
+          <select id="sel-physics"></select>
+        </label>
+
+        <label><span class="lbl"><span>Velocity</span><b id="val-vel">42</b></span>
+          <input id="rng-vel" type="range" min="0" max="160" value="42" />
+        </label>
+        <label><span class="lbl"><span>Gravity</span><b id="val-grav">25%</b></span>
+          <input id="rng-grav" type="range" min="-100" max="100" value="25" />
+        </label>
+        <label><span class="lbl"><span>Friction</span><b id="val-fric">20%</b></span>
+          <input id="rng-fric" type="range" min="0" max="100" value="20" />
+        </label>
+        <label><span class="lbl"><span>Turbulence</span><b id="val-turb">22%</b></span>
+          <input id="rng-turb" type="range" min="0" max="100" value="22" />
+        </label>
+        <label class="span-2"><span class="lbl"><span>Elastic bounce</span><b id="val-bounce">65%</b></span>
+          <input id="rng-bounce" type="range" min="0" max="100" value="65" />
+        </label>
+      </div>
+    </aside>
   </main>
-  <script src="./config.js"></script>
-  <script src="./creature_dna.js"></script>
-  <script src="./animation.js"></script>
+
+  <script src="config.js"></script>
+  <script src="creature_dna.js"></script>
+  <script type="module" src="animation.js"></script>
 </body>
 </html>
